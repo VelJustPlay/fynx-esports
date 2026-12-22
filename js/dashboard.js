@@ -363,38 +363,68 @@ function renderMembers() {
     joinedCell.appendChild(el("span", "", joinedMs ? formatDate(joinedMs) : "—"));
     row.appendChild(joinedCell);
 
-    // Controls: role select, plus Remove for the Owner.
+    // Controls: custom role dropdown, plus Remove for the Owner.
     const controls = el("div", "member-controls");
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Role for " + (u.displayName || "member"));
     const allowed = assignableRoles(u, profile.role);
     const locked = u.id === currentUser.uid || allowed.length === 0;
-
     const options = locked ? [currentRole] : allowed;
-    for (const r of options) {
-      const opt = document.createElement("option");
-      opt.value = r;
-      opt.textContent = roleInfo(r).badge;
-      if (r === currentRole) opt.selected = true;
-      select.appendChild(opt);
-    }
-    if (locked) {
-      select.disabled = true;
-      select.title = u.id === currentUser.uid ? "You cannot change your own role." : "Only the Owner can change this role.";
-    }
 
-    select.addEventListener("change", async () => {
-      select.disabled = true;
-      try {
-        await updateDoc(doc(db, "users", u.id), { role: select.value });
-        toast(`Role updated for ${u.displayName || "member"}.`);
-      } catch (err) {
-        console.error(err);
-        toast("Could not change the role.");
+    const roleWrap = el("div", "role-select");
+    const trigger = el("button", "role-btn");
+    trigger.type = "button";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-label", "Role for " + (u.displayName || "member"));
+    trigger.appendChild(el("span", "badge badge-" + roleInfo(currentRole).cls, roleInfo(currentRole).badge));
+    if (locked) {
+      trigger.disabled = true;
+      trigger.title = u.id === currentUser.uid ? "You cannot change your own role." : "Only the Owner can change this role.";
+    } else {
+      const chev = el("span", "role-chev");
+      chev.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+      trigger.appendChild(chev);
+    }
+    roleWrap.appendChild(trigger);
+
+    if (!locked) {
+      const menu = el("div", "role-menu hidden");
+      menu.setAttribute("role", "listbox");
+      menu.setAttribute("aria-label", "Roles");
+      for (const r of options) {
+        const opt = el("button", "role-opt" + (r === currentRole ? " selected" : ""));
+        opt.type = "button";
+        opt.setAttribute("role", "option");
+        opt.setAttribute("aria-selected", String(r === currentRole));
+        opt.appendChild(el("span", "badge badge-" + roleInfo(r).cls, roleInfo(r).badge));
+        if (r === currentRole) opt.appendChild(el("span", "role-check", "✓"));
+        opt.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          closeAllRoleMenus();
+          if (r === currentRole) return;
+          try {
+            await updateDoc(doc(db, "users", u.id), { role: r });
+            toast(`Role updated for ${u.displayName || "member"}.`);
+          } catch (err) {
+            console.error(err);
+            toast("Could not change the role.");
+          }
+          await loadMembers();
+        });
+        menu.appendChild(opt);
       }
-      await loadMembers();
-    });
-    controls.appendChild(select);
+      roleWrap.appendChild(menu);
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = !menu.classList.contains("hidden");
+        closeAllRoleMenus();
+        if (!isOpen) {
+          menu.classList.remove("hidden");
+          trigger.setAttribute("aria-expanded", "true");
+          roleWrap.classList.add("open");
+        }
+      });
+    }
+    controls.appendChild(roleWrap);
 
     if (profile.role === "owner" && u.id !== currentUser.uid) {
       const delBtn = el("button", "btn btn-danger btn-sm member-delete", "Remove");
@@ -420,6 +450,21 @@ function renderMembers() {
   });
   input.addEventListener("input", () => renderMembers());
 })();
+
+// Close any open role dropdown.
+function closeAllRoleMenus() {
+  document.querySelectorAll(".role-menu").forEach((m) => m.classList.add("hidden"));
+  document.querySelectorAll(".role-btn").forEach((b) => {
+    if (!b.disabled) b.setAttribute("aria-expanded", "false");
+  });
+  document.querySelectorAll(".role-select.open").forEach((w) => w.classList.remove("open"));
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest || !e.target.closest(".role-select")) closeAllRoleMenus();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeAllRoleMenus();
+});
 
 // The Manage members panel starts small and opens on click.
 (function initMembersToggle() {
