@@ -404,7 +404,7 @@ function renderTicketList() {
   const list = $("ticketList");
   list.innerHTML = "";
   if (!tickets.length) {
-    list.appendChild(el("p", "empty", isStaff ? "No tickets yet." : "You have no tickets yet. Open one to get help."));
+    list.appendChild(el("p", "empty", isStaff ? "No tickets yet." : "You have no tickets yet. Open one to contact the team."));
     return;
   }
   for (const t of tickets) {
