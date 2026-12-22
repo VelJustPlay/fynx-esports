@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My tickets — FYNX Esports</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onerror="this.classList.add('missing')">
+        <span class="brand-name">FYNX<span>ESPORTS</span></span>
+      </a>
+      <nav class="nav-links" id="navLinks">
+        <a href="index.html">Home</a>
+        <a href="index.html#roster">Roster</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="#" id="logoutLink">Log out</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="dash">
+    <div class="container">
+      <div class="dash-head">
+        <div>
+          <h1>Support tickets</h1>
+          <p id="whoami">Loading your account...</p>
+        </div>
+        <div>
+          <span class="badge badge-admin hidden" id="adminBadge">Staff</span>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Log out</button>
+        </div>
+      </div>
+
+      <div class="notice hidden" id="configNotice">
+        Firebase is not set up yet. Open <code>firebase-config.js</code> and paste your Firebase project config.
+      </div>
+
+      <div class="dash-grid" id="dashGrid">
+        <!-- Left: new ticket + list -->
+        <div>
+          <div class="panel" style="margin-bottom: 22px;">
+            <h2>New ticket</h2>
+            <form id="newTicketForm" novalidate>
+              <div class="field">
+                <label for="ticketTitle">Title</label>
+                <input id="ticketTitle" type="text" maxlength="90" placeholder="Short summary" required>
+              </div>
+              <div class="field">
+                <label for="ticketCategory">Category</label>
+                <select id="ticketCategory">
+                  <option value="Tryout">Tryout / join the team</option>
+                  <option value="Scrim">Scrim / match request</option>
+                  <option value="Sponsor">Sponsorship</option>
+                  <option value="Support">Site or account problem</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="ticketBody">Message</label>
+                <textarea id="ticketBody" maxlength="2000" placeholder="Tell us what you need." required></textarea>
+              </div>
+              <p class="form-msg" id="newTicketMsg" role="alert"></p>
+              <button class="btn btn-primary w-full" id="newTicketBtn" type="submit">Open ticket</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h2>Your tickets</h2>
+            <div class="ticket-list" id="ticketList">
+              <p class="empty">Loading...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: thread -->
+        <div class="panel" id="threadPanel">
+          <p class="empty" id="threadEmpty">Select a ticket to read the replies.</p>
+
+          <div class="hidden" id="thread">
+            <div class="thread-head">
+              <div>
+                <h2 id="threadTitle">Ticket</h2>
+                <p class="thread-sub" id="threadSub"></p>
+              </div>
+              <span class="badge" id="threadStatus">open</span>
+            </div>
+
+            <div id="staffControls" class="thread-actions hidden" style="margin-bottom: 16px;">
+              <button class="btn btn-ghost btn-sm" id="btnAnswered" type="button">Mark answered</button>
+              <button class="btn btn-ghost btn-sm" id="btnClosed" type="button">Close ticket</button>
+              <button class="btn btn-ghost btn-sm" id="btnReopen" type="button">Reopen</button>
+            </div>
+
+            <div class="replies" id="replies"></div>
+
+            <form id="replyForm" novalidate>
+              <div class="field">
+                <label for="replyBody">Reply</label>
+                <textarea id="replyBody" maxlength="2000" placeholder="Write your reply..." required></textarea>
+              </div>
+              <p class="form-msg" id="replyMsg" role="alert"></p>
+              <button class="btn btn-primary" id="replyBtn" type="submit">Send reply</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© <span id="year"></span> FYNX Esports</span>
+      <span><a href="index.html">Home</a> · <a href="index.html#tickets">Tickets</a></span>
+    </div>
+  </footer>
+
+  <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+  <script type="module" src="js/dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in — FYNX Esports</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onerror="this.classList.add('missing')">
+        <span class="brand-name">FYNX<span>ESPORTS</span></span>
+      </a>
+      <nav class="nav-links" id="navLinks">
+        <a href="index.html">Home</a>
+        <a href="index.html#roster">Roster</a>
+        <a href="dashboard.html">Tickets</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-wrap">
+    <div class="auth-card">
+      <h1 id="formTitle">Welcome back</h1>
+      <p class="sub" id="formSub">Log in to open and follow your tickets.</p>
+
+      <div class="notice hidden" id="configNotice">
+        Firebase is not set up yet. Open <code>firebase-config.js</code> and paste your Firebase
+        project config. See <code>README.md</code> for the steps.
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="tabLogin" type="button" role="tab">Log in</button>
+        <button class="tab" id="tabRegister" type="button" role="tab">Register</button>
+      </div>
+
+      <form id="authForm" novalidate>
+        <div class="field hidden" id="nameField">
+          <label for="name">Display name</label>
+          <input id="name" name="name" type="text" autocomplete="nickname" placeholder="e.g. VYPER">
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 6 characters" required>
+        </div>
+        <p class="form-msg" id="formMsg" role="alert"></p>
+        <button class="btn btn-primary w-full" id="submitBtn" type="submit">Log in</button>
+      </form>
+
+      <p class="auth-foot" id="switchText">
+        New to FYNX? <a href="#register" id="switchLink">Create an account</a>
+      </p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© <span id="year"></span> FYNX Esports</span>
+      <span><a href="index.html">Home</a></span>
+    </div>
+  </footer>
+
+  <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>

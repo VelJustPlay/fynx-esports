@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FYNX Esports — Official Team Site</title>
+  <meta name="description" content="FYNX Esports is a competitive esports team. Meet the roster, join the community and open a support ticket.">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onerror="this.classList.add('missing')">
+        <span class="brand-name">FYNX<span>ESPORTS</span></span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open menu" onclick="document.getElementById('navLinks').classList.toggle('open')">☰</button>
+      <nav class="nav-links" id="navLinks">
+        <a href="#about">About</a>
+        <a href="#roster">Roster</a>
+        <a href="#tickets">Tickets</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a class="nav-cta" id="authLink" href="login.html">Log in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <span class="eyebrow">Competitive Esports Team</span>
+        <h1>Play bold.<br><em>Win together.</em></h1>
+        <p>FYNX Esports is a new competitive team built on sharp aim, fast calls and clean teamwork. Follow our journey from the first scrim to the main stage.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="login.html#register">Join FYNX</a>
+          <a class="btn btn-ghost" href="#roster">Meet the roster</a>
+        </div>
+      </div>
+      <img src="assets/logo.png" alt="" class="hero-logo" onerror="this.classList.add('missing')">
+    </section>
+
+    <!-- About -->
+    <section class="block" id="about">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">About the team</span>
+          <h2>Built to compete</h2>
+          <p>We are a new team with a clear goal: grow together and win. We practise with focus, review every match and support each other.</p>
+        </div>
+        <div class="stats">
+          <div class="stat">
+            <strong>5</strong>
+            <span>Players on the starting roster</span>
+          </div>
+          <div class="stat">
+            <strong>24/7</strong>
+            <span>Support tickets from the team and fans</span>
+          </div>
+          <div class="stat">
+            <strong>#1</strong>
+            <span>Goal: the top of the table</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Roster -->
+    <section class="block" id="roster">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Starting five</span>
+          <h2>The roster</h2>
+          <p>EDITED: replace the player names, roles and game with your real roster in <code>index.html</code>.</p>
+        </div>
+        <div class="roster">
+          <!-- FYNX ROSTER: edit these cards with your real players -->
+          <article class="player">
+            <span class="tag">Duelist · Entry</span>
+            <h3>VYPER</h3>
+            <p>First in, first to strike.</p>
+          </article>
+          <article class="player">
+            <span class="tag">Controller · Support</span>
+            <h3>NOVA</h3>
+            <p>Controls the map and the pace.</p>
+          </article>
+          <article class="player">
+            <span class="tag">Initiator · Scout</span>
+            <h3>RIFT</h3>
+            <p>Finds the opening for the team.</p>
+          </article>
+          <article class="player">
+            <span class="tag">Sentinel · Anchor</span>
+            <h3>ONYX</h3>
+            <p>Holds the line and locks it down.</p>
+          </article>
+          <article class="player">
+            <span class="tag">Flex · Substitute</span>
+            <h3>BLITZ</h3>
+            <p>Fills any role the team needs.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tickets -->
+    <section class="block" id="tickets">
+      <div class="container">
+        <div class="callout">
+          <div>
+            <h2>Questions? Open a ticket.</h2>
+            <p>Create a free FYNX account to open a support ticket. Our staff reply in the same thread, so you can follow every answer.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="login.html#register">Create account</a>
+            <a class="btn btn-ghost" href="dashboard.html">Go to tickets</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© <span id="year"></span> FYNX Esports</span>
+      <span><a href="dashboard.html">Tickets</a> · <a href="login.html">Log in</a></span>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+  <script type="module">
+    // Swap "Log in" to the dashboard when the user is signed in.
+    import { auth, isConfigured } from "./js/firebase.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+    if (isConfigured) {
+      onAuthStateChanged(auth, (user) => {
+        const link = document.getElementById("authLink");
+        if (user) {
+          link.textContent = "My account";
+          link.href = "dashboard.html";
+        }
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Users: each member owns one profile document.
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt'])
+        && request.resource.data.role == 'member'
+        && request.resource.data.email == request.auth.token.email;
+
+      // A member can change the display name, but not the role.
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName']);
+
+      allow delete: if false;
+    }
+
+    // Tickets: members see and open their own tickets. Staff see all tickets.
+    match /tickets/{ticketId} {
+      function ticketData() {
+        return get(/databases/$(database)/documents/tickets/$(ticketId)).data;
+      }
+
+      allow read: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
+
+      allow update: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      allow delete: if isAdmin();
+
+      // Replies: the ticket owner and staff can read and write replies.
+      match /replies/{replyId} {
+        allow read: if signedIn() && (ticketData().authorId == request.auth.uid || isAdmin());
+
+        allow create: if signedIn()
+          && request.resource.data.authorId == request.auth.uid
+          && (ticketData().authorId == request.auth.uid || isAdmin())
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'isStaff', 'createdAt']);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
