@@ -1,10 +1,8 @@
-
 {
   "id": "./",
   "name": "FYNX Esports",
   "short_name": "FYNX",
-  "description": "Official team site of FYNX Esports.",
-  "start_url": "./",
+  "start_url": "./dashboard.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
