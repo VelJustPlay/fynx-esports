@@ -41,20 +41,27 @@
         </div>
       </div>
 
-      <!-- Manage members (Owner and Admin) -->
+      <!-- Manage members (Owner and Admin): small bar, opens on click -->
       <div class="panel rise hidden members-panel" id="membersPanel">
-        <div class="members-head">
-          <div>
-            <h2>Manage members</h2>
+        <button class="members-toggle" id="membersToggle" type="button" aria-expanded="false" aria-controls="membersBody">
+          <span class="members-toggle-text">
+            <strong>Manage members</strong>
+            <span class="hint" id="membersCount">Open to see accounts and roles</span>
+          </span>
+          <span class="members-toggle-action" id="membersToggleAction">Open</span>
+        </button>
+
+        <div class="members-body hidden" id="membersBody">
+          <div class="members-head">
             <p class="hint" id="membersHint">Pick a role for a member. The change saves at once.</p>
+            <form class="member-search" id="memberSearchForm" role="search">
+              <input id="memberSearch" type="search" placeholder="Search code (0x...), name or email" autocomplete="off" aria-label="Search members">
+              <button class="btn btn-primary btn-sm" type="submit">Search</button>
+            </form>
           </div>
-          <form class="member-search" id="memberSearchForm" role="search">
-            <input id="memberSearch" type="search" placeholder="Search code (0x...), name or email" autocomplete="off" aria-label="Search members">
-            <button class="btn btn-primary btn-sm" type="submit">Search</button>
-          </form>
-        </div>
-        <div class="member-list" id="memberList">
-          <p class="empty">Loading...</p>
+          <div class="member-list" id="memberList">
+            <p class="empty">Loading...</p>
+          </div>
         </div>
       </div>
 

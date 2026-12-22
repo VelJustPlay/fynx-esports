@@ -707,16 +707,58 @@ label.btn { cursor: pointer; }
 .pass.role-member .pass-hex { color: var(--text); }
 .pass.role-member .pass-chip { border-color: rgba(139, 92, 246, 0.5); color: #c9b8ff; }
 
-.members-panel { margin-bottom: 22px; }
+.members-panel { margin-bottom: 22px; padding: 14px 20px; }
+.members-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.members-toggle-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.members-toggle-text strong {
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.members-toggle-action {
+  flex: none;
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  border-radius: 999px;
+  padding: 6px 14px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.members-toggle:hover .members-toggle-action,
+.members-toggle[aria-expanded="true"] .members-toggle-action {
+  background: var(--accent);
+  color: #fff;
+}
+.members-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+
+.members-body { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
 .members-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px 20px;
+  gap: 10px 20px;
   margin-bottom: 8px;
 }
-.members-head h2 { margin-bottom: 4px; }
 .members-head .hint { max-width: 520px; }
 .member-search { display: flex; gap: 8px; flex: 1 1 280px; max-width: 420px; }
 .member-search input {

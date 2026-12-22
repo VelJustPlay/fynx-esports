@@ -310,10 +310,10 @@ function renderMembers() {
   const query = $("memberSearch") ? $("memberSearch").value : "";
   const users = membersCache.filter((u) => memberMatches(u, query));
 
-  const hint = $("membersHint");
-  if (hint) {
+  const count = $("membersCount");
+  if (count) {
     const n = membersCache.length;
-    hint.textContent = `${n} ${n === 1 ? "account" : "accounts"}. Pick a role, or search by member code, name or email.`;
+    count.textContent = `${n} ${n === 1 ? "account" : "accounts"} · open to manage roles`;
   }
 
   list.innerHTML = "";
@@ -419,6 +419,19 @@ function renderMembers() {
     renderMembers();
   });
   input.addEventListener("input", () => renderMembers());
+})();
+
+// The Manage members panel starts small and opens on click.
+(function initMembersToggle() {
+  const btn = $("membersToggle");
+  const body = $("membersBody");
+  const action = $("membersToggleAction");
+  if (!btn || !body) return;
+  btn.addEventListener("click", () => {
+    const open = body.classList.toggle("hidden") === false;
+    btn.setAttribute("aria-expanded", String(open));
+    if (action) action.textContent = open ? "Close" : "Open";
+  });
 })();
 
 // Owner removes another member: delete the profile, tickets and replies now, then block the login.
