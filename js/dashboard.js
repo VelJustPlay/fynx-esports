@@ -339,8 +339,6 @@ function renderMembers() {
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
     info.appendChild(el("span", "", u.email || "No email"));
     who.appendChild(info);
-    // Role badge on the right side of the name line.
-    who.appendChild(el("span", "badge badge-" + roleInfo(u.role).cls, roleInfo(u.role).badge));
     row.appendChild(who);
 
     // Pass code.
