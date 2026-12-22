@@ -62,7 +62,7 @@ h1, h2, h3, .brand-name, .btn {
   gap: 10px;
 }
 
-.brand-logo { height: 40px; width: auto; }
+.brand-logo { height: 38px; width: auto; }
 .brand-logo.missing { display: none; }
 
 .brand-name {
@@ -203,19 +203,13 @@ h1, h2, h3, .brand-name, .btn {
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .hero-logo {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 300px;
-  opacity: 0.95;
+  width: clamp(270px, 44vw, 470px);
+  height: auto;
+  margin-bottom: 26px;
+  filter: drop-shadow(0 0 26px rgba(139, 92, 246, 0.4));
 }
 
 .hero-logo.missing { display: none; }
-
-@media (max-width: 960px) {
-  .hero-logo { display: none; }
-}
 
 /* ---------- Sections ---------- */
 section.block { padding: 76px 0; }

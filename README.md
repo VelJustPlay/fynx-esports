@@ -15,10 +15,10 @@ A static website for the FYNX Esports team.
 | `dashboard.html` | Create tickets, read replies, reply. Staff see all tickets |
 | `firestore.rules` | Security rules for Cloud Firestore |
 
-## 1. Put your logo in place
+## 1. Logo
 
-Save your logo as `assets/logo.png` (PNG or JPG, square or wide both work).
-The pages use it in the header and the hero. If the file is missing, the text logo `FYNX` shows instead.
+The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/favicon.png` is the browser tab icon.
+The pages use the logo in the header and the hero. To change it, replace both files.
 
 ## 2. Set up Firebase (free Spark plan)
 
