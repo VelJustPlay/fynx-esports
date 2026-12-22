@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
-  query, where, serverTimestamp, runTransaction, writeBatch
+  query, where, serverTimestamp, runTransaction, writeBatch, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { allocateMemberNo } from "./pass.js";
 
@@ -17,6 +17,9 @@ let isStaff = false;
 let canManageRoles = false;
 let tickets = [];
 let activeId = null;
+let ticketFilter = "all";
+let threadUnsub = null;
+let ticketsUnsub = null;
 let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null };
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
@@ -156,6 +159,7 @@ if (!isConfigured) {
       loadMembers();
     }
     await loadTickets();
+    watchTickets();
   });
 }
 
@@ -282,6 +286,55 @@ $("logoutLink").addEventListener("click", (e) => {
   e.preventDefault();
   logout();
 });
+
+// Copy the member pass code (for example 0x00000001) to the clipboard.
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (err) {
+    console.error(err);
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch (err) {
+    console.error(err);
+    return false;
+  }
+}
+
+const copyPassBtn = $("copyPassBtn");
+if (copyPassBtn) {
+  copyPassBtn.addEventListener("click", async () => {
+    if (!profile.memberNo) {
+      toast("Your pass code is not ready yet.");
+      return;
+    }
+    const ok = await copyText("0x" + profile.memberNo);
+    if (!ok) {
+      toast("Could not copy the code.");
+      return;
+    }
+    copyPassBtn.textContent = "Copied";
+    copyPassBtn.classList.add("copied");
+    toast("Pass code copied.");
+    setTimeout(() => {
+      copyPassBtn.textContent = "Copy";
+      copyPassBtn.classList.remove("copied");
+    }, 1600);
+  });
+}
 
 /* ---------- Member roles (Owner and Admin) ---------- */
 let membersCache = [];
@@ -769,6 +822,33 @@ async function loadTickets() {
   }
 }
 
+// Live ticket list: new tickets and status changes show up without a page refresh.
+function watchTickets() {
+  if (ticketsUnsub || !currentUser) return;
+  const base = collection(db, "tickets");
+  const q = isStaff ? base : query(base, where("authorId", "==", currentUser.uid));
+  ticketsUnsub = onSnapshot(q, (snap) => {
+    tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    tickets.sort((a, b) => tsNewest(b.updatedAt || b.createdAt) - tsNewest(a.updatedAt || a.createdAt));
+    $("ticketsTitle").textContent = isStaff
+      ? `All tickets (${tickets.length})`
+      : `Your tickets (${tickets.length})`;
+    renderTicketList();
+
+    // Keep the open thread header in sync when staff change the status or delete the ticket.
+    if (activeId) {
+      const open = tickets.find((t) => t.id === activeId);
+      if (open) syncThreadStatus(open);
+      else closeThread();
+    }
+  }, (err) => {
+    console.error(err);
+    const list = $("ticketList");
+    list.innerHTML = "";
+    list.appendChild(el("p", "empty", "Could not load tickets. Please try again later."));
+  });
+}
+
 function renderTicketList() {
   const list = $("ticketList");
   list.innerHTML = "";
@@ -776,7 +856,14 @@ function renderTicketList() {
     list.appendChild(el("p", "empty", isStaff ? "No tickets yet. Tickets from all members appear here." : "You have no tickets yet. Open one to contact the team."));
     return;
   }
-  for (const t of tickets) {
+  const shown = ticketFilter === "all"
+    ? tickets
+    : tickets.filter((t) => (t.status || "open") === ticketFilter);
+  if (!shown.length) {
+    list.appendChild(el("p", "empty", `No ${ticketFilter} tickets.`));
+    return;
+  }
+  for (const t of shown) {
     const item = el("button", "ticket-item" + (t.id === activeId ? " active" : ""));
     item.type = "button";
     item.appendChild(el("strong", "", t.title || "(no title)"));
@@ -792,6 +879,23 @@ function renderTicketList() {
     list.appendChild(item);
   }
 }
+
+// Ticket filter chips: All / Open / Answered / Closed.
+(function initTicketFilters() {
+  const wrap = $("ticketFilters");
+  if (!wrap) return;
+  wrap.addEventListener("click", (e) => {
+    const btn = e.target.closest ? e.target.closest(".filter-chip") : null;
+    if (!btn) return;
+    ticketFilter = btn.dataset.filter || "all";
+    wrap.querySelectorAll(".filter-chip").forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    renderTicketList();
+  });
+})();
 
 $("newTicketForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -828,6 +932,7 @@ $("newTicketForm").addEventListener("submit", async (e) => {
     batch.set(firstReplyRef, {
       authorId: currentUser.uid,
       authorName,
+      authorAvatar: profile.avatar || "",
       body,
       isStaff: false,
       createdAt: serverTimestamp()
@@ -847,7 +952,86 @@ $("newTicketForm").addEventListener("submit", async (e) => {
 });
 
 /* ---------- Thread ---------- */
-async function openTicket(id) {
+function closeThread() {
+  if (threadUnsub) {
+    threadUnsub();
+    threadUnsub = null;
+  }
+  activeId = null;
+  $("thread").classList.add("hidden");
+  $("threadEmpty").classList.remove("hidden");
+}
+
+// Update the status badge and the close/reopen/delete buttons of the open ticket.
+function syncThreadStatus(ticket) {
+  const status = ticket.status || "open";
+  $("threadStatus").textContent = status;
+  $("threadStatus").className = "badge " + (STATUS_BADGE[status] || "badge-open");
+  const isMine = ticket.authorId === currentUser.uid;
+  $("btnOwnClose").classList.toggle("hidden", !isMine || isStaff || status === "closed");
+  $("btnOwnReopen").classList.toggle("hidden", !isMine || isStaff || status !== "closed");
+  $("btnDeleteTicket").classList.toggle("hidden", !(isMine || isStaff));
+}
+
+// Draw the messages of the open ticket. Every message shows name, time and photo.
+function renderReplies(snap) {
+  const box = $("replies");
+  const replies = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  replies.sort((a, b) => tsNewest(a.createdAt) - tsNewest(b.createdAt));
+
+  // Keep the view at the newest message when the reader is already near the bottom.
+  const firstRender = !!box.querySelector(".empty");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+
+  box.innerHTML = "";
+  if (!replies.length) {
+    box.appendChild(el("p", "empty", "No replies yet."));
+    return;
+  }
+  for (const r of replies) {
+    const wrap = el("div", "reply" + (r.isStaff ? " staff" : ""));
+    const avatar = el("div", "avatar reply-avatar");
+    renderAvatar(avatar, r.authorAvatar || "", r.authorName || "Member");
+    wrap.appendChild(avatar);
+
+    const main = el("div", "reply-main");
+    const meta = el("div", "reply-meta");
+    meta.appendChild(el("strong", "", r.authorName || "Member"));
+    if (r.isStaff) meta.appendChild(el("span", "badge badge-admin", "Staff"));
+    meta.appendChild(el("span", "reply-time", formatDate(tsMillis(r.createdAt))));
+    // A member can delete only the own messages. Staff can delete any message.
+    if (r.authorId === currentUser.uid || isStaff) {
+      const del = el("button", "reply-del", "Delete");
+      del.type = "button";
+      del.title = "Delete this message";
+      del.setAttribute("aria-label", "Delete message from " + (r.authorName || "Member"));
+      del.addEventListener("click", () => deleteReply(r, del));
+      meta.appendChild(del);
+    }
+    main.appendChild(meta);
+    main.appendChild(el("p", "", r.body || ""));
+    wrap.appendChild(main);
+    box.appendChild(wrap);
+  }
+  if (firstRender || nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+// Delete one message of the open ticket. The live listener redraws the thread.
+async function deleteReply(reply, btn) {
+  if (!activeId) return;
+  if (!window.confirm("Delete this message? This cannot be undone.")) return;
+  btn.disabled = true;
+  try {
+    await deleteDoc(doc(db, "tickets", activeId, "replies", reply.id));
+    toast("Message deleted.");
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    toast("Could not delete the message. Please try again later.");
+  }
+}
+
+function openTicket(id) {
   activeId = id;
   renderTicketList();
 
@@ -859,46 +1043,27 @@ async function openTicket(id) {
   $("threadTitle").textContent = ticket.title;
   $("threadSub").textContent =
     `${ticket.category || "General"} · by ${ticket.authorName || "Member"} · ${formatDate(tsMillis(ticket.createdAt))}`;
-  $("threadStatus").textContent = ticket.status || "open";
-  $("threadStatus").className = "badge " + (STATUS_BADGE[ticket.status] || "badge-open");
+  syncThreadStatus(ticket);
   showMsg($("replyMsg"), "");
 
-  // Ticket buttons for the author (close, reopen) and for the author or staff (delete).
-  const isMine = ticket.authorId === currentUser.uid;
-  const status = ticket.status || "open";
-  $("btnOwnClose").classList.toggle("hidden", !isMine || isStaff || status === "closed");
-  $("btnOwnReopen").classList.toggle("hidden", !isMine || isStaff || status !== "closed");
-  $("btnDeleteTicket").classList.toggle("hidden", !(isMine || isStaff));
-
+  if (threadUnsub) {
+    threadUnsub();
+    threadUnsub = null;
+  }
   const box = $("replies");
   box.innerHTML = "";
   box.appendChild(el("p", "empty", "Loading replies..."));
 
-  try {
-    const snap = await getDocs(collection(db, "tickets", id, "replies"));
-    const replies = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    replies.sort((a, b) => tsNewest(a.createdAt) - tsNewest(b.createdAt));
-
-    box.innerHTML = "";
-    if (!replies.length) {
-      box.appendChild(el("p", "empty", "No replies yet."));
-      return;
-    }
-    for (const r of replies) {
-      const wrap = el("div", "reply" + (r.isStaff ? " staff" : ""));
-      const meta = el("div", "reply-meta");
-      meta.appendChild(el("strong", "", r.authorName || "Member"));
-      if (r.isStaff) meta.appendChild(el("span", "badge badge-admin", "Staff"));
-      meta.appendChild(el("span", "", formatDate(tsMillis(r.createdAt))));
-      wrap.appendChild(meta);
-      wrap.appendChild(el("p", "", r.body || ""));
-      box.appendChild(wrap);
-    }
-  } catch (err) {
+  // Live replies: new messages appear at once, with no page refresh.
+  threadUnsub = onSnapshot(collection(db, "tickets", id, "replies"), (snap) => {
+    if (activeId !== id) return;
+    renderReplies(snap);
+  }, (err) => {
     console.error(err);
+    if (activeId !== id) return;
     box.innerHTML = "";
     box.appendChild(el("p", "empty", "Could not load the replies."));
-  }
+  });
 }
 
 $("replyForm").addEventListener("submit", async (e) => {
@@ -917,6 +1082,7 @@ $("replyForm").addEventListener("submit", async (e) => {
     await addDoc(collection(db, "tickets", activeId, "replies"), {
       authorId: currentUser.uid,
       authorName: profile.displayName || currentUser.email,
+      authorAvatar: profile.avatar || "",
       body,
       isStaff,
       createdAt: serverTimestamp()
@@ -929,10 +1095,9 @@ $("replyForm").addEventListener("submit", async (e) => {
       status: nextStatus
     });
 
+    // The live listeners update the messages, the ticket list and the status.
     $("replyBody").value = "";
     showMsg(msg, "", "");
-    await loadTickets();
-    await openTicket(activeId);
   } catch (err) {
     console.error(err);
     showMsg(msg, "Could not send the reply. Try again.", "error");
@@ -946,8 +1111,8 @@ async function setStatus(status) {
   if (!isStaff || !activeId) return;
   try {
     await updateDoc(doc(db, "tickets", activeId), { status, updatedAt: serverTimestamp() });
-    await loadTickets();
-    await openTicket(activeId);
+    const ticket = tickets.find((t) => t.id === activeId);
+    if (ticket) syncThreadStatus({ ...ticket, status });
   } catch (err) {
     console.error(err);
     showMsg($("replyMsg"), "Could not change the status. Try again.", "error");
@@ -963,8 +1128,8 @@ async function setOwnStatus(status) {
   if (!activeId) return;
   try {
     await updateDoc(doc(db, "tickets", activeId), { status, updatedAt: serverTimestamp() });
-    await loadTickets();
-    await openTicket(activeId);
+    const ticket = tickets.find((t) => t.id === activeId);
+    if (ticket) syncThreadStatus({ ...ticket, status });
   } catch (err) {
     console.error(err);
     showMsg($("replyMsg"), "Could not change the ticket. Please try again later.", "error");
@@ -986,10 +1151,9 @@ $("btnDeleteTicket").addEventListener("click", async () => {
   try {
     const rSnap = await getDocs(collection(db, "tickets", activeId, "replies"));
     for (const r of rSnap.docs) await deleteDoc(r.ref);
-    await deleteDoc(doc(db, "tickets", activeId));
-    activeId = null;
-    $("thread").classList.add("hidden");
-    $("threadEmpty").classList.remove("hidden");
+    const closedId = activeId;
+    await deleteDoc(doc(db, "tickets", closedId));
+    if (activeId === closedId) closeThread();
     await loadTickets();
     toast("Ticket deleted.");
   } catch (err) {

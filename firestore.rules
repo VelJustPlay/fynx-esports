@@ -195,9 +195,13 @@ service cloud.firestore {
           && (isStaff()
               || (existsAfter(/databases/$(database)/documents/tickets/$(ticketId))
                   && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.authorId == request.auth.uid))
-          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'isStaff', 'createdAt']);
+          && request.resource.data.get('authorAvatar', '') is string
+          && request.resource.data.get('authorAvatar', '').size() < 200000
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorAvatar', 'body', 'isStaff', 'createdAt']);
 
-        // Staff, the ticket owner and the reply author can delete a reply.
+        // A member can delete the own messages. Staff can delete any message.
+        // The ticket owner can also clean up replies when the own account or ticket is deleted.
+        // Messages cannot be edited.
         allow delete: if signedIn()
           && (isStaff() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
 

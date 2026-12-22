@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222b">
+  <link rel="stylesheet" href="css/style.css?v=20261222c">
 </head>
 <body>
   <header class="site-header">
@@ -87,7 +87,10 @@
             <div class="pass" id="passCard">
               <div class="pass-top">
                 <span class="pass-label" id="passLabel">Member Pass</span>
-                <span class="pass-chip">FYNX</span>
+                <span class="pass-top-right">
+                  <span class="pass-chip">FYNX</span>
+                  <button class="pass-copy" id="copyPassBtn" type="button" title="Copy pass code" aria-label="Copy pass code">Copy</button>
+                </span>
               </div>
               <div class="pass-hex"><span class="hex-prefix">0x</span><span id="passHex">00000000</span></div>
               <div class="pass-foot">
@@ -150,6 +153,12 @@
           <!-- Ticket list -->
           <div class="panel rise">
             <h2 id="ticketsTitle">Your tickets</h2>
+            <div class="ticket-filters" id="ticketFilters" role="group" aria-label="Filter tickets">
+              <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true">All</button>
+              <button class="filter-chip" type="button" data-filter="open" aria-pressed="false">Open</button>
+              <button class="filter-chip" type="button" data-filter="answered" aria-pressed="false">Answered</button>
+              <button class="filter-chip" type="button" data-filter="closed" aria-pressed="false">Closed</button>
+            </div>
             <div class="ticket-list" id="ticketList">
               <p class="empty">Loading...</p>
             </div>
@@ -231,6 +240,6 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script type="module" src="js/dashboard.js?v=20261222b"></script>
+  <script type="module" src="js/dashboard.js?v=20261222c"></script>
 </body>
 </html>

@@ -456,6 +456,25 @@ section.block + section.block { border-top: 1px solid var(--line); }
 
 .ticket-list { display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow-y: auto; }
 
+.ticket-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.filter-chip {
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.filter-chip:hover { color: var(--text); border-color: rgba(139, 92, 246, 0.5); }
+.filter-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filter-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .ticket-item {
   display: block;
   width: 100%;
@@ -483,15 +502,38 @@ section.block + section.block { border-top: 1px solid var(--line); }
 .replies { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; max-height: 440px; overflow-y: auto; padding-right: 4px; }
 
 .reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 14px;
 }
 
+.reply-avatar { width: 34px; height: 34px; flex: none; font-size: 0.78rem; border-width: 1px; }
+.reply-main { flex: 1; min-width: 0; }
 .reply.staff { border-color: rgba(139, 92, 246, 0.55); background: rgba(139, 92, 246, 0.1); }
-.reply .reply-meta { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.78rem; margin-bottom: 6px; }
+.reply .reply-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); font-size: 0.78rem; margin-bottom: 6px; }
 .reply .reply-meta strong { color: var(--text); font-size: 0.85rem; }
+.reply-time { margin-left: auto; color: var(--muted); font-size: 0.72rem; white-space: nowrap; }
+.reply-del {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.reply-del:hover { color: var(--danger); background: rgba(251, 113, 133, 0.12); }
+.reply-del:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reply-del:disabled { opacity: 0.5; cursor: default; }
 .reply p { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 0.94rem; }
 
 .thread-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -637,6 +679,24 @@ label.btn { cursor: pointer; }
   color: #c9b8ff;
   background: transparent;
 }
+.pass-top-right { display: flex; align-items: center; gap: 8px; }
+.pass-copy {
+  font-family: "Rajdhani", sans-serif;
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 92, 246, 0.55);
+  background: rgba(139, 92, 246, 0.16);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.pass-copy:hover { background: rgba(139, 92, 246, 0.32); border-color: var(--accent); }
+.pass-copy.copied { background: var(--ok); border-color: var(--ok); color: #052e1f; }
+.pass-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pass-hex {
   font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: clamp(1.55rem, 4.6vw, 2rem);
