@@ -10,11 +10,16 @@ A static website for the FYNX Esports team.
 
 - Home page with hero, about and ticket callout. It makes no claims about results, response times or team promises.
 - Log in and register with email and password.
-- **Member pass:** every account gets an 8-digit hexadecimal ID, for example `0xA7F319C4`, shown on a card in the dashboard.
+- **Member pass:** every account gets an 8-digit hex number, counted in order: `0x00000001`, `0x00000002`, and so on. A deleted account keeps its number, so a number is never given twice. The pass card shows the role name and a colour for each role.
+- **Roles:** Owner, Admin, Moderator, VIP+, VIP and Member.
+  - Owner: sees all tickets, changes ticket status, gives any role. Only one Owner exists. The first account that opens the dashboard becomes Owner. The Owner account cannot delete itself in the site.
+  - Admin: sees all tickets, changes ticket status, gives Moderator, VIP+, VIP or Member. Cannot change Owner or Admin accounts.
+  - Moderator: sees all tickets, replies, and changes ticket status.
+  - VIP+, VIP, Member: see only their own tickets and reply.
 - **Profile photo:** upload a JPG or PNG. The site crops it to a square and saves a small compressed copy (256 x 256) in Firestore. No paid storage service is needed.
 - **Tickets and replies:** members open tickets and reply. Staff see all tickets and change the status.
 - **Instant account delete:** a member can delete the own account at any time. The account, profile, tickets and replies are removed at once. There is no waiting time. The user confirms with the password.
-- Animations: scroll reveal, hero entrance, moving glow, button shine, member pass tilt and shimmer, modal and toast motion. They turn off when the system asks for less motion.
+- Animations: scroll reveal, hero entrance, member pass tilt, modal and toast motion. They turn off when the system asks for less motion.
 
 ## Pages
 
@@ -39,16 +44,17 @@ The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/fa
 5. Open **Build > Firestore Database**, click **Create database**, and pick a location.
 6. Open the **Rules** tab, paste all of `firestore.rules`, and click **Publish**.
 
-**Important:** if you already published older rules, publish the new `firestore.rules` again. Profile photos, member passes and account delete need the new rules.
+**Important:** if you already published older rules, publish the new `firestore.rules` again. Profile photos, member passes, roles and account delete need the new rules.
 
 No Cloud Storage is needed. Photos go to Firestore as small text images, so the free Spark plan is enough.
 
-## 3. Make a staff (admin) account
+## 3. Become the Owner
 
-1. Register a normal account on the site.
-2. In the Firebase console, open **Firestore Database > users**.
-3. Open the document with your user ID and change `role` from `member` to `admin`.
-4. Log out and log in again. You now see all tickets and can change ticket status.
+The first account that opens the dashboard becomes the Owner automatically. Register, then open the dashboard. Your pass says **Owner Pass**.
+
+To give roles to other members, open **Manage members** on the dashboard. Owner and Admin see this list.
+
+If another account claimed Owner by mistake, open **Firestore Database > Data > meta > owner** and delete that document, or change the role in **users** by hand in the console (the console skips the rules).
 
 ## 4. Publish on GitHub Pages
 
@@ -62,7 +68,10 @@ In Firebase, open **Authentication > Settings > Authorized domains** and add
 
 ## Data model
 
-- `users/{uid}`: `displayName`, `email`, `role` (`member` or `admin`), `memberNo` (8 hex digits), `avatar` (small image text), `createdAt`
+- `users/{uid}`: `displayName`, `email`, `role` (`owner`, `admin`, `moderator`, `vip+`, `vip`, `member`), `memberNo` (8 hex digits), `avatar` (small image text), `createdAt`
+- `passes/{memberNo}`: `uid`, `createdAt`. Never changed or deleted, so a number stays taken.
+- `meta/counter`: `last` (last member number given, in decimal, shown as hex on the pass)
+- `meta/owner`: `uid`, `email`, `createdAt` (the single Owner)
 - `tickets/{ticketId}`: `title`, `category`, `status` (`open`, `answered`, `closed`), `authorId`, `authorName`, `createdAt`, `updatedAt`
 - `tickets/{ticketId}/replies/{replyId}`: `authorId`, `authorName`, `body`, `isStaff`, `createdAt`
 

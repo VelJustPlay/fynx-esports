@@ -36,7 +36,7 @@
           </div>
         </div>
         <div class="head-actions">
-          <span class="badge badge-admin hidden" id="adminBadge">Staff</span>
+          <span class="badge badge-role-member" id="roleBadge">Member</span>
           <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Log out</button>
         </div>
       </div>
@@ -51,7 +51,7 @@
           <div class="rise pass-wrap">
             <div class="pass" id="passCard">
               <div class="pass-top">
-                <span class="pass-label">Member Pass</span>
+                <span class="pass-label" id="passLabel">Member Pass</span>
                 <span class="pass-chip">FYNX</span>
               </div>
               <div class="pass-hex"><span class="hex-prefix">0x</span><span id="passHex">00000000</span></div>
@@ -83,6 +83,15 @@
             </div>
             <p class="form-msg" id="profileMsg" role="alert"></p>
             <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save name</button>
+          </div>
+
+          <!-- Manage members (Owner and Admin) -->
+          <div class="panel rise hidden" id="membersPanel">
+            <h2>Manage members</h2>
+            <p class="hint" style="margin-bottom: 14px;">Pick a role for a member. The change saves at once and gives that member a new pass.</p>
+            <div class="member-list" id="memberList">
+              <p class="empty">Loading...</p>
+            </div>
           </div>
 
           <!-- New ticket -->
@@ -123,7 +132,7 @@
           <!-- Danger zone -->
           <div class="panel danger-zone rise">
             <h2>Danger zone</h2>
-            <p class="empty">Delete your account, your tickets and your replies now. There is no waiting time. This cannot be undone.</p>
+            <p class="empty" id="dangerNote">Delete your account, your tickets and your replies now. There is no waiting time. This cannot be undone.</p>
             <button class="btn btn-danger" id="openDeleteBtn" type="button">Delete account</button>
           </div>
         </div>

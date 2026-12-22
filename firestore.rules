@@ -6,52 +6,140 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
     }
 
-    // Users: each member owns one profile document.
-    // Fields: displayName, email, role, memberNo (8 hex digits), avatar (small image data URL), createdAt.
-    match /users/{userId} {
-      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+    function passPath(code) {
+      return /databases/$(database)/documents/passes/$(code);
+    }
 
-      allow create: if signedIn()
-        && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt', 'memberNo', 'avatar'])
-        && request.resource.data.role == 'member'
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 40
-        && request.resource.data.memberNo is string
-        && request.resource.data.memberNo.matches('^[0-9A-F]{8}$')
-        && (!('avatar' in request.resource.data)
-            || (request.resource.data.avatar is string && request.resource.data.avatar.size() < 200000));
+    function ownerPath() {
+      return /databases/$(database)/documents/meta/owner;
+    }
 
-      // A member can change the display name, the avatar and add a member pass once.
-      // The role, email and creation time cannot change.
-      allow update: if signedIn()
-        && request.auth.uid == userId
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.email == resource.data.email
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo'])
-        && request.resource.data.displayName is string
+    // Roles: owner, admin, moderator, vip+, vip, member
+    function myRole() {
+      return signedIn() && exists(userPath(request.auth.uid))
+        ? get(userPath(request.auth.uid)).data.role
+        : '';
+    }
+
+    function isOwner() {
+      return myRole() == 'owner';
+    }
+
+    function canManageRoles() {
+      return myRole() in ['owner', 'admin'];
+    }
+
+    function isStaff() {
+      return myRole() in ['owner', 'admin', 'moderator'];
+    }
+
+    // True when this request creates the Owner document for the current user.
+    function ownerClaimedByMe() {
+      return existsAfter(ownerPath())
+        && getAfter(ownerPath()).data.uid == request.auth.uid;
+    }
+
+    // True when the member pass document exists after this request and belongs to the current user.
+    function passOwnedByMe(code) {
+      return code is string
+        && code.matches('^[0-9A-F]{8}$')
+        && existsAfter(passPath(code))
+        && getAfter(passPath(code)).data.uid == request.auth.uid;
+    }
+
+    function validProfile() {
+      return request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 40
         && request.resource.data.get('avatar', '') is string
-        && request.resource.data.get('avatar', '').size() < 200000
-        && request.resource.data.get('memberNo', '00000000') is string
-        && request.resource.data.get('memberNo', '00000000').matches('^[0-9A-F]{8}$')
-        && (!('memberNo' in resource.data) || request.resource.data.memberNo == resource.data.memberNo);
-
-      // Instant account deletion: a member can delete the own profile at any time.
-      allow delete: if signedIn() && request.auth.uid == userId;
+        && request.resource.data.get('avatar', '').size() < 200000;
     }
 
-    // Tickets: members see and open their own tickets. Staff see all tickets.
+    // Users: each member owns one profile document.
+    // Fields: displayName, email, role, memberNo (8 hex digits), avatar, createdAt.
+    match /users/{userId} {
+      function isSelf() {
+        return request.auth.uid == userId;
+      }
+
+      // A member reads the own profile. Owner and Admin read all profiles (for role management).
+      allow read: if signedIn() && (isSelf() || canManageRoles());
+
+      allow create: if signedIn()
+        && isSelf()
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt', 'memberNo', 'avatar'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role in ['member', 'owner']
+        && validProfile()
+        && passOwnedByMe(request.resource.data.memberNo)
+        && (request.resource.data.role == 'member' || ownerClaimedByMe());
+
+      // 1) Own edits: display name, avatar, and the first member pass.
+      //    The role changes only when the first account claims Owner.
+      allow update: if signedIn()
+        && isSelf()
+        && validProfile()
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role'])
+        && (request.resource.data.role == resource.data.role
+            || (resource.data.role != 'owner'
+                && request.resource.data.role == 'owner'
+                && ownerClaimedByMe()))
+        && ((('memberNo' in resource.data) && request.resource.data.memberNo == resource.data.memberNo)
+            || (!('memberNo' in resource.data)
+                && (!('memberNo' in request.resource.data) || passOwnedByMe(request.resource.data.memberNo))));
+
+      // 2) Owner and Admin give roles to other members.
+      //    Admin cannot touch Owner or Admin accounts, and nobody can give the Owner role.
+      allow update: if signedIn()
+        && canManageRoles()
+        && !isSelf()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+        && request.resource.data.role in ['member', 'vip', 'vip+', 'moderator', 'admin']
+        && (isOwner()
+            || (!(resource.data.role in ['owner', 'admin']) && !(request.resource.data.role in ['admin'])));
+
+      // Instant account deletion: a member can delete the own profile at any time.
+      allow delete: if signedIn() && isSelf();
+    }
+
+    // Member passes: created once, never changed and never deleted.
+    // The number stays taken after an account is deleted.
+    match /passes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // Counter for new member pass numbers. Only goes up by one.
+    match /meta/counter {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last == 1;
+      allow update: if signedIn()
+        && request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last == resource.data.last + 1;
+      allow delete: if false;
+    }
+
+    // The first account that opens the dashboard becomes the Owner. Written once, never changed.
+    match /meta/owner {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // Tickets: members see their own tickets. Owner, Admin and Moderator see all tickets.
     match /tickets/{ticketId} {
       function ticketData() {
         return get(/databases/$(database)/documents/tickets/$(ticketId)).data;
@@ -61,7 +149,7 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
       }
 
-      allow read: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.authorId == request.auth.uid || isStaff());
 
       allow create: if signedIn()
         && request.resource.data.authorId == request.auth.uid
@@ -69,26 +157,26 @@ service cloud.firestore {
         && ticketFields();
 
       allow update: if signedIn()
-        && (resource.data.authorId == request.auth.uid || isAdmin())
+        && (resource.data.authorId == request.auth.uid || isStaff())
         && request.resource.data.authorId == resource.data.authorId
         && ticketFields();
 
       // Staff can delete any ticket. A member can delete the own tickets (used on account delete).
       allow delete: if signedIn()
-        && (resource.data.authorId == request.auth.uid || isAdmin());
+        && (resource.data.authorId == request.auth.uid || isStaff());
 
       // Replies: the ticket owner and staff can read and write replies.
       match /replies/{replyId} {
-        allow read: if signedIn() && (ticketData().authorId == request.auth.uid || isAdmin());
+        allow read: if signedIn() && (ticketData().authorId == request.auth.uid || isStaff());
 
         allow create: if signedIn()
           && request.resource.data.authorId == request.auth.uid
-          && (ticketData().authorId == request.auth.uid || isAdmin())
+          && (ticketData().authorId == request.auth.uid || isStaff())
           && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'isStaff', 'createdAt']);
 
         // Staff, the ticket owner and the reply author can delete a reply.
         allow delete: if signedIn()
-          && (isAdmin() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
+          && (isStaff() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
 
         allow update: if false;
       }

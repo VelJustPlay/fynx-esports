@@ -5,19 +5,40 @@ import {
   EmailAuthProvider, reauthenticateWithCredential
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, setDoc,
-  query, where, serverTimestamp
+  collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
+  query, where, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 
 let currentUser = null;
 let isStaff = false;
+let canManageRoles = false;
 let tickets = [];
 let activeId = null;
 let profile = { displayName: "", email: "", avatar: "", memberNo: "00000000", role: "member", createdAt: null };
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
+
+const ROLE_INFO = {
+  owner: { label: "Owner Pass", badge: "Owner", cls: "role-owner" },
+  admin: { label: "Admin Pass", badge: "Admin", cls: "role-admin" },
+  moderator: { label: "Moderator Pass", badge: "Moderator", cls: "role-moderator" },
+  "vip+": { label: "VIP+ Pass", badge: "VIP+", cls: "role-vip-plus" },
+  vip: { label: "VIP Pass", badge: "VIP", cls: "role-vip" },
+  member: { label: "Member Pass", badge: "Member", cls: "role-member" }
+};
+const ROLE_OPTIONS = ["member", "vip", "vip+", "moderator", "admin"];
+const ROLE_CLASSES = ["role-owner", "role-admin", "role-moderator", "role-vip-plus", "role-vip", "role-member"];
+
+function roleInfo(role) {
+  return ROLE_INFO[role] || ROLE_INFO.member;
+}
+
+// 8 hexadecimal digits, e.g. "0000000A".
+function formatMemberNo(n) {
+  return n.toString(16).toUpperCase().padStart(8, "0");
+}
 
 /* ---------- Helpers ---------- */
 function tsMillis(v) {
@@ -52,13 +73,6 @@ function toast(text) {
     t.classList.add("out");
     setTimeout(() => t.remove(), 320);
   }, 2600);
-}
-
-// 8 random hexadecimal digits, e.g. "A7F319C4". This is the member pass.
-function makeMemberNo() {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
 function initials(name) {
@@ -108,13 +122,14 @@ if (!isConfigured) {
       showMsg($("profileMsg"), "Could not load your profile. Please try again later.", "error");
     }
 
-    isStaff = profile.role === "admin";
-    $("adminBadge").classList.toggle("hidden", !isStaff);
-    $("staffControls").classList.toggle("hidden", !isStaff);
-
+    applyRole();
     renderHeader();
     renderPass();
     renderProfile();
+    if (canManageRoles) {
+      $("membersPanel").classList.remove("hidden");
+      loadMembers();
+    }
     await loadTickets();
   });
 }
@@ -122,30 +137,74 @@ if (!isConfigured) {
 async function loadProfile() {
   const user = currentUser;
   const ref = doc(db, "users", user.uid);
+  const ownerRef = doc(db, "meta", "owner");
+  const counterRef = doc(db, "meta", "counter");
+
+  // Finish setup for accounts that have no profile or no member pass yet.
+  // The same transaction also claims Owner for the first account when it is free.
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const ownerSnap = await tx.get(ownerRef);
+    const counterSnap = await tx.get(counterRef);
+    const existing = snap.exists() ? snap.data() : null;
+    const name = (existing && existing.displayName) || user.displayName || (user.email || "").split("@")[0];
+
+    const fresh = { displayName: name, email: user.email, createdAt: serverTimestamp(), role: "member" };
+    const updates = {};
+
+    if (existing && !existing.displayName) updates.displayName = name;
+
+    // Give a member pass once. Numbers only go up and are never reused.
+    if (!existing || !existing.memberNo) {
+      const next = (counterSnap.exists() ? counterSnap.data().last : 0) + 1;
+      const memberNo = formatMemberNo(next);
+      tx.set(counterRef, { last: next });
+      tx.set(doc(db, "passes", memberNo), { uid: user.uid, createdAt: serverTimestamp() });
+      if (!existing) fresh.memberNo = memberNo;
+      else updates.memberNo = memberNo;
+    }
+
+    // The first account that opens the dashboard becomes the Owner.
+    if (!ownerSnap.exists()) {
+      tx.set(ownerRef, { uid: user.uid, email: user.email || "", createdAt: serverTimestamp() });
+      if (!existing) fresh.role = "owner";
+      else updates.role = "owner";
+    }
+
+    if (!existing) {
+      tx.set(ref, fresh);
+    } else if (Object.keys(updates).length) {
+      tx.update(ref, updates);
+    }
+  });
+
   const snap = await getDoc(ref);
-  let data = snap.exists() ? snap.data() : null;
-  const name = (data && data.displayName) || user.displayName || (user.email || "").split("@")[0];
-
-  if (!data) {
-    // Profile document is missing (for example, an account made in the console). Make it now.
-    const memberNo = makeMemberNo();
-    const fresh = { displayName: name, email: user.email, role: "member", memberNo, createdAt: serverTimestamp() };
-    await setDoc(ref, fresh);
-    data = { displayName: name, role: "member", memberNo, avatar: "" };
-  } else if (!data.memberNo) {
-    const memberNo = makeMemberNo();
-    await updateDoc(ref, { memberNo });
-    data.memberNo = memberNo;
-  }
-
+  const data = snap.exists() ? snap.data() : {};
   profile = {
-    displayName: name,
+    displayName: data.displayName || user.displayName || user.email,
     email: user.email,
     avatar: data.avatar || "",
-    memberNo: data.memberNo,
+    memberNo: data.memberNo || "00000000",
     role: data.role || "member",
     createdAt: data.createdAt || null
   };
+}
+
+function applyRole() {
+  const role = profile.role;
+  isStaff = ["owner", "admin", "moderator"].includes(role);
+  canManageRoles = ["owner", "admin"].includes(role);
+
+  $("roleBadge").textContent = roleInfo(role).badge;
+  $("roleBadge").className = "badge badge-" + roleInfo(role).cls;
+  $("staffControls").classList.toggle("hidden", !isStaff);
+
+  // The Owner account keeps the site in one hand, so it cannot delete itself here.
+  const ownerLocked = role === "owner";
+  $("openDeleteBtn").disabled = ownerLocked;
+  if (ownerLocked) {
+    $("dangerNote").textContent = "The Owner account cannot be deleted. Give the Owner role to another member first if you need to.";
+  }
 }
 
 function renderHeader() {
@@ -154,6 +213,11 @@ function renderHeader() {
 }
 
 function renderPass() {
+  const info = roleInfo(profile.role);
+  const card = $("passCard");
+  card.classList.remove(...ROLE_CLASSES);
+  card.classList.add(info.cls);
+  $("passLabel").textContent = info.label;
   $("passHex").textContent = profile.memberNo;
   $("passName").textContent = String(profile.displayName || "MEMBER").toUpperCase();
   const ms = tsMillis(profile.createdAt);
@@ -178,6 +242,83 @@ $("logoutLink").addEventListener("click", (e) => {
   e.preventDefault();
   logout();
 });
+
+/* ---------- Member roles (Owner and Admin) ---------- */
+async function loadMembers() {
+  const list = $("memberList");
+  try {
+    const snap = await getDocs(collection(db, "users"));
+    const users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    users.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
+    renderMembers(users);
+  } catch (err) {
+    console.error(err);
+    list.innerHTML = "";
+    list.appendChild(el("p", "empty", "Could not load members. Please try again later."));
+  }
+}
+
+function assignableRoles(target, myRole) {
+  if (myRole === "owner") return ROLE_OPTIONS.slice();
+  if (["owner", "admin"].includes(target.role || "member")) return [];
+  return ROLE_OPTIONS.filter((r) => r !== "admin");
+}
+
+function renderMembers(users) {
+  const list = $("memberList");
+  list.innerHTML = "";
+  if (!users.length) {
+    list.appendChild(el("p", "empty", "No members yet."));
+    return;
+  }
+
+  for (const u of users) {
+    const currentRole = ROLE_INFO[u.role] ? u.role : "member";
+    const row = el("div", "member-row" + (u.id === currentUser.uid ? " self" : ""));
+
+    const avatar = el("div", "avatar");
+    renderAvatar(avatar, u.avatar || "", u.displayName || u.email || "?");
+    row.appendChild(avatar);
+
+    const info = el("div", "member-info");
+    info.appendChild(el("strong", "", u.displayName || "Member"));
+    info.appendChild(el("span", "", `${roleInfo(u.role).badge} · 0x${u.memberNo || "--------"}`));
+    row.appendChild(info);
+
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Role for " + (u.displayName || "member"));
+    const allowed = assignableRoles(u, profile.role);
+    const locked = u.id === currentUser.uid || allowed.length === 0;
+
+    const options = locked ? [currentRole] : allowed;
+    for (const r of options) {
+      const opt = document.createElement("option");
+      opt.value = r;
+      opt.textContent = roleInfo(r).badge;
+      if (r === currentRole) opt.selected = true;
+      select.appendChild(opt);
+    }
+    if (locked) {
+      select.disabled = true;
+      select.title = u.id === currentUser.uid ? "You cannot change your own role." : "Only the Owner can change this role.";
+    }
+
+    select.addEventListener("change", async () => {
+      select.disabled = true;
+      try {
+        await updateDoc(doc(db, "users", u.id), { role: select.value });
+        toast(`Role updated for ${u.displayName || "member"}.`);
+      } catch (err) {
+        console.error(err);
+        toast("Could not change the role.");
+      }
+      await loadMembers();
+    });
+
+    row.appendChild(select);
+    list.appendChild(row);
+  }
+}
 
 /* ---------- Profile photo ---------- */
 // Shrink the photo to a small square JPEG so it fits in the free Firestore tier.
@@ -303,6 +444,7 @@ $("saveProfileBtn").addEventListener("click", async () => {
 
 /* ---------- Delete account (instant) ---------- */
 function openDeleteModal() {
+  if (profile.role === "owner") return;
   $("deletePassword").value = "";
   showMsg($("deleteMsg"), "");
   $("confirmDeleteBtn").disabled = false;

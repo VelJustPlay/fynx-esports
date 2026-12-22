@@ -4,9 +4,12 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   updateProfile,
+  signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import {
+  doc, serverTimestamp, runTransaction
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -21,6 +24,7 @@ const switchText = $("switchText");
 const form = $("authForm");
 
 let mode = "login"; // "login" | "register"
+let registering = false;
 
 const ERROR_TEXT = {
   "auth/email-already-in-use": "This email is already registered. Try to log in.",
@@ -33,11 +37,9 @@ const ERROR_TEXT = {
   "auth/network-request-failed": "Network error. Check your connection and try again."
 };
 
-// 8 random hexadecimal digits, e.g. "A7F319C4". This is the member pass.
-function makeMemberNo() {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+// 8 hexadecimal digits, e.g. "0000000A". This is the member pass number.
+function formatMemberNo(n) {
+  return n.toString(16).toUpperCase().padStart(8, "0");
 }
 
 function setMessage(text, kind = "") {
@@ -90,7 +92,38 @@ if (!isConfigured) {
 } else {
   // Already signed in? Go to the dashboard.
   onAuthStateChanged(auth, (user) => {
-    if (user) location.href = "dashboard.html";
+    if (user && !registering) location.href = "dashboard.html";
+  });
+}
+
+// New member: take the next member pass number, save the profile and claim Owner if free.
+async function createProfile(uid, name, email) {
+  await runTransaction(db, async (tx) => {
+    const counterRef = doc(db, "meta", "counter");
+    const ownerRef = doc(db, "meta", "owner");
+    const counterSnap = await tx.get(counterRef);
+    const ownerSnap = await tx.get(ownerRef);
+
+    const next = (counterSnap.exists() ? counterSnap.data().last : 0) + 1;
+    const memberNo = formatMemberNo(next);
+
+    // The counter only goes up. The pass document is never deleted, so a number is never used twice.
+    tx.set(counterRef, { last: next });
+    tx.set(doc(db, "passes", memberNo), { uid, createdAt: serverTimestamp() });
+
+    let role = "member";
+    if (!ownerSnap.exists()) {
+      tx.set(ownerRef, { uid, email, createdAt: serverTimestamp() });
+      role = "owner";
+    }
+
+    tx.set(doc(db, "users", uid), {
+      displayName: name,
+      email,
+      role,
+      memberNo,
+      createdAt: serverTimestamp()
+    });
   });
 }
 
@@ -123,22 +156,23 @@ form.addEventListener("submit", async (e) => {
       await signInWithEmailAndPassword(auth, email, password);
       location.href = "dashboard.html";
     } else {
+      registering = true;
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(cred.user, { displayName: name });
-
-      // Save the user profile in Cloud Firestore: users/{uid}
-      await setDoc(doc(db, "users", cred.user.uid), {
-        displayName: name,
-        email: email,
-        role: "member",
-        memberNo: makeMemberNo(),
-        createdAt: serverTimestamp()
-      });
-
+      await createProfile(cred.user.uid, name, email);
+      registering = false;
       location.href = "dashboard.html";
     }
   } catch (err) {
     console.error(err);
+    registering = false;
+
+    // The login account exists, but the profile step failed. The dashboard finishes the setup.
+    if (mode === "register" && auth.currentUser) {
+      location.href = "dashboard.html";
+      return;
+    }
+
     setMessage(ERROR_TEXT[err.code] || "Something went wrong. Try again.", "error");
     submitBtn.disabled = false;
   }
