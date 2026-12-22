@@ -1,0 +1,45 @@
+name: Desktop app release
+
+# Builds the Windows app and publishes a new GitHub Release on every change in desktop/.
+# Installed apps find the release and update themselves: no manual steps.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set the next app version
+        shell: bash
+        run: |
+          VER="1.0.${{ github.run_number }}"
+          echo "New app version: $VER"
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version=process.argv[1];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');" "$VER"
+
+      - name: Install packages
+        run: npm install --no-audit --no-fund
+
+      - name: Build the installer and publish the release
+        run: npm run build -- --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

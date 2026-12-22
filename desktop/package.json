@@ -9,11 +9,14 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win"
   },
   "trustedDependencies": [
     "electron"
   ],
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
   "devDependencies": {
     "electron": "^33.4.11",
     "electron-builder": "^25.1.8"
@@ -32,12 +35,23 @@
     ],
     "win": {
       "target": [
-        "portable"
+        "nsis"
       ],
       "icon": "build/icon.ico"
     },
-    "portable": {
-      "artifactName": "FYNX-Esports-${version}.exe"
-    }
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "FYNX-Esports-Setup-${version}.exe",
+      "shortcutName": "FYNX Esports",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "VelJustPlay",
+        "repo": "fynx-esports"
+      }
+    ]
   }
 }

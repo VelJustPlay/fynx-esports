@@ -1,17 +1,26 @@
 # FYNX Esports desktop app
 
 A Windows desktop app that opens the live FYNX website in its own window.
-It always shows the newest version of the site, because it loads the site from GitHub Pages.
+
+## Automatic updates
+
+Updates are automatic in two ways:
+
+1. **Website changes:** the app loads the live site from GitHub Pages. Every change you push to the site shows up in the app, with no new app release.
+2. **App changes:** when the files in `desktop/` change on `main`, GitHub Actions builds a new installer and publishes a new GitHub Release with a higher version (1.0.1, 1.0.2, ...). The installed app checks for updates when it starts and every 4 hours. It downloads the new version in the background. Then it shows a small box: **Restart now** or **Later** (installs when the app closes).
+
+No manual version change is needed. The workflow sets the version from the workflow run number.
 
 ## For users
 
-Run `FYNX-Esports-1.0.0.exe`. No install is needed. The app starts, remembers your login and updates itself with the website.
+Run `FYNX-Esports-Setup-<version>.exe`. It installs the app for the current Windows user, adds a desktop shortcut, and starts the app. No admin rights are needed.
 
+- The app updates itself after this one-time install.
 - Links to other sites (for example Terms) open in your normal browser.
 - Only one app window runs at a time.
 - The app is not code-signed, so Windows SmartScreen may ask "Run anyway" the first time.
 
-## Build it again (for the developer)
+## Build it on your computer (for the developer)
 
 Needs Node.js 20 or newer (https://nodejs.org).
 
@@ -21,11 +30,10 @@ npm install
 npm run build
 ```
 
-The new file is in `desktop/dist/FYNX-Esports-<version>.exe`.
+The new installer is in `desktop/dist/FYNX-Esports-Setup-<version>.exe`.
+To publish a release from your computer, set `GH_TOKEN` to a GitHub token and run `npm run build -- --publish always`.
 
-To change the version, edit `version` in `package.json`.
-
-To try it without building:
+To try the app without building:
 
 ```
 npm start
@@ -33,6 +41,7 @@ npm start
 
 ## Files
 
-- `main.js`: the app window. It opens `https://veljustplay.github.io/fynx-esports/dashboard.html`. The site sends a visitor without a login to the login page.
-- `icon.png` and `build/icon.ico`: the app icon, made from `assets/logo.png`.
-- `package.json`: app name, version and build settings (electron-builder, Windows portable target).
+- `main.js`: the app window and the auto-update code (electron-updater).
+- `icon.png` and `build/icon.ico`: the app icon, made from the FYNX monogram.
+- `package.json`: app name, version, build settings (NSIS installer) and the GitHub Releases publish target.
+- `.github/workflows/desktop-release.yml`: the automatic build and release.

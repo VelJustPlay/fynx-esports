@@ -1,13 +1,50 @@
 // FYNX Esports desktop app.
-// The app is a window that shows the live FYNX website, so it always has the latest version.
-const { app, BrowserWindow, shell, Menu, session } = require("electron");
+// The app is a window that shows the live FYNX website, so the site content is always the newest.
+// The app program itself updates itself from GitHub Releases (new version made by GitHub Actions).
+const { app, BrowserWindow, shell, Menu, session, dialog } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const path = require("path");
 
 const SITE_URL = "https://veljustplay.github.io/fynx-esports/dashboard.html";
 const SITE_ORIGIN = "https://veljustplay.github.io";
 const SITE_PATH = "/fynx-esports/";
+const UPDATE_CHECK_EVERY_MS = 4 * 60 * 60 * 1000; // check again every 4 hours
 
 let mainWindow = null;
+
+// Automatic app updates. Runs only in the installed app (not with "npm start").
+function setupAutoUpdate() {
+  if (!app.isPackaged) return;
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("error", (err) => {
+    // No internet or no release yet: not an error for the user. Try again next time.
+    console.error("Update check failed:", err);
+  });
+
+  autoUpdater.on("update-downloaded", async (info) => {
+    if (!mainWindow) return;
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: "info",
+      buttons: ["Restart now", "Later"],
+      defaultId: 0,
+      cancelId: 1,
+      title: "FYNX Esports update",
+      message: "A new version of the FYNX app is ready.",
+      detail: `Version ${info.version} is downloaded. Click "Restart now" to use it. If you click "Later", it installs by itself when you close the app.`
+    });
+    if (response === 0) autoUpdater.quitAndInstall();
+  });
+
+  const check = () => {
+    autoUpdater.checkForUpdates().catch((err) => console.error("Update check failed:", err));
+  };
+
+  check();
+  setInterval(check, UPDATE_CHECK_EVERY_MS);
+}
 
 // Only one copy of the app runs at a time.
 const gotLock = app.requestSingleInstanceLock();
@@ -78,6 +115,9 @@ if (!gotLock) {
     mainWindow.on("closed", () => {
       mainWindow = null;
     });
+
+    // Check GitHub for a newer app version. The new version installs by itself.
+    setupAutoUpdate();
   });
 
   app.on("window-all-closed", () => {
