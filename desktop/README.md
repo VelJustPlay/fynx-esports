@@ -2,6 +2,16 @@
 
 A Windows desktop app that opens the live FYNX website in its own window.
 
+## What the app shows
+
+Inside the app only these pages open:
+
+- the login / register page,
+- the dashboard (tickets, team chat, profile, pass),
+- the legal pages from the footer: Legal notice, Privacy, Terms.
+
+The public home page (`index.html`) and the marketing sections are not part of the app. Links to them go to the dashboard instead, and the extra nav links are hidden. Links to other websites open in the normal browser.
+
 ## Automatic updates
 
 Updates are automatic in two ways:
@@ -41,7 +51,7 @@ npm start
 
 ## Files
 
-- `main.js`: the app window and the auto-update code (electron-updater).
+- `main.js`: the app window, the page list (login, dashboard, legal pages only) and the auto-update code (electron-updater).
 - `icon.png` and `build/icon.ico`: the app icon, made from the FYNX monogram.
 - `package.json`: app name, version, build settings (NSIS installer) and the GitHub Releases publish target.
 - `.github/workflows/desktop-release.yml`: the automatic build and release.

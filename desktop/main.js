@@ -1,16 +1,31 @@
 // FYNX Esports desktop app.
 // The app is a window that shows the live FYNX website, so the site content is always the newest.
 // The app program itself updates itself from GitHub Releases (new version made by GitHub Actions).
+// Inside the app only these pages open: the login page, the dashboard and the legal pages.
+// All other pages and the public home page open in the normal browser (or go to the dashboard).
 const { app, BrowserWindow, shell, Menu, session, dialog } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
 
-const SITE_URL = "https://veljustplay.github.io/fynx-esports/dashboard.html";
 const SITE_ORIGIN = "https://veljustplay.github.io";
 const SITE_PATH = "/fynx-esports/";
+const START_URL = SITE_ORIGIN + SITE_PATH + "dashboard.html";
+const ENTRY_PAGE = "dashboard.html";
+const ALLOWED_PAGES = ["login.html", "dashboard.html", "imprint.html", "privacy.html", "terms.html"];
 const UPDATE_CHECK_EVERY_MS = 4 * 60 * 60 * 1000; // check again every 4 hours
 
 let mainWindow = null;
+
+// The page name inside the FYNX site, for example "dashboard.html".
+function sitePage(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.origin !== SITE_ORIGIN || !parsed.pathname.startsWith(SITE_PATH)) return null;
+    return parsed.pathname.slice(SITE_PATH.length) || "";
+  } catch (err) {
+    return null;
+  }
+}
 
 // Automatic app updates. Runs only in the installed app (not with "npm start").
 function setupAutoUpdate() {
@@ -80,26 +95,48 @@ if (!gotLock) {
       }
     });
 
-    // Links that open a new window (for example Terms) open in the normal browser.
+    // Links that open a new window: app pages stay in the app, other links open in the normal browser.
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      shell.openExternal(url);
+      const page = sitePage(url);
+      if (page !== null && ALLOWED_PAGES.includes(page)) {
+        mainWindow.loadURL(url);
+      } else {
+        shell.openExternal(url);
+      }
       return { action: "deny" };
     });
 
-    // Keep the app on the FYNX site. Any other address opens in the normal browser.
+    // Keep the app on the login page, the dashboard and the legal pages.
     mainWindow.webContents.on("will-navigate", (event, url) => {
-      let target;
-      try {
-        target = new URL(url);
-      } catch (err) {
+      const page = sitePage(url);
+      if (page === null) {
+        // Another website: open it in the normal browser.
         event.preventDefault();
+        shell.openExternal(url);
         return;
       }
-      const onSite = target.origin === SITE_ORIGIN && target.pathname.startsWith(SITE_PATH);
-      if (!onSite) {
+      if (page === "" || page === "/" || page === "index.html") {
+        // The public home page is not part of the app: go to the dashboard (or the login page).
+        event.preventDefault();
+        mainWindow.loadURL(SITE_ORIGIN + SITE_PATH + ENTRY_PAGE);
+        return;
+      }
+      if (!ALLOWED_PAGES.includes(page)) {
         event.preventDefault();
         shell.openExternal(url);
       }
+    });
+
+    // Hide links to the public home page and the marketing sections. The legal links at the bottom stay.
+    mainWindow.webContents.on("dom-ready", () => {
+      mainWindow.webContents
+        .insertCSS(`
+          .nav-links a[href="index.html"], .nav-links a[href^="#"], .nav-links a[href="index.html#register"],
+          .hero-actions a[href="index.html"],
+          .footer-links a[href="index.html"], .footer-links a[href="index.html#tickets"],
+          a[href="login.html#register"] { display: none !important; }
+        `)
+        .catch(() => {});
     });
 
     // Downloads (for example a saved file) go to the normal Downloads folder.
@@ -111,7 +148,7 @@ if (!gotLock) {
     // Show the window when the page is ready (no white flash).
     mainWindow.once("ready-to-show", () => mainWindow.show());
 
-    mainWindow.loadURL(SITE_URL);
+    mainWindow.loadURL(START_URL);
     mainWindow.on("closed", () => {
       mainWindow = null;
     });
