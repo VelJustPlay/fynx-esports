@@ -8,12 +8,12 @@
 //    from firestore.rules (the Rules tab).
 
 export const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
-  projectId: "PASTE_YOUR_PROJECT_ID",
-  storageBucket: "PASTE_YOUR_PROJECT.appspot.com",
-  messagingSenderId: "PASTE_YOUR_SENDER_ID",
-  appId: "PASTE_YOUR_APP_ID"
+  apiKey: "AIzaSyDpNZAYYZyLdyK_kD5ibJnGbiQfHPLixEQ",
+  authDomain: "fynx-5a7e1.firebaseapp.com",
+  projectId: "fynx-5a7e1",
+  storageBucket: "fynx-5a7e1.firebasestorage.app",
+  messagingSenderId: "87778979233",
+  appId: "1:87778979233:web:c490109a3a8cb023746fe0"
 };
 
 // True when the values above are filled in.
