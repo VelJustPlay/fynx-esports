@@ -512,6 +512,26 @@ async function deleteMessage(m, btn) {
 }
 
 /* ---------- Write a message ---------- */
+// Rate limit: block spam. One message at a time, a short pause between messages,
+// and a maximum number of messages in a short window.
+const RATE_COOLDOWN_MS = 1500;
+const RATE_WINDOW_MS = 30000;
+const RATE_MAX = 10;
+let lastSentAt = 0;
+let sendTimes = [];
+
+function rateLimitWait() {
+  const now = Date.now();
+  if (now - lastSentAt < RATE_COOLDOWN_MS) {
+    return RATE_COOLDOWN_MS - (now - lastSentAt);
+  }
+  sendTimes = sendTimes.filter((t) => now - t < RATE_WINDOW_MS);
+  if (sendTimes.length >= RATE_MAX) {
+    return RATE_WINDOW_MS - (now - sendTimes[0]);
+  }
+  return 0;
+}
+
 const input = $("msgInput");
 input.addEventListener("input", () => {
   input.style.height = "auto";
@@ -537,6 +557,13 @@ $("msgForm").addEventListener("submit", async (e) => {
   }
   if (active.type === "dm" && !active.peer) return;
 
+  const waitMs = rateLimitWait();
+  if (waitMs > 0) {
+    const secs = Math.max(1, Math.ceil(waitMs / 1000));
+    showErr(err, `Slow down. Wait ${secs} second${secs === 1 ? "" : "s"} before the next message.`);
+    return;
+  }
+
   btn.disabled = true;
   showErr(err, "");
   try {
@@ -560,6 +587,9 @@ $("msgForm").addEventListener("submit", async (e) => {
         createdAt: serverTimestamp()
       });
     }
+    const sentAt = Date.now();
+    lastSentAt = sentAt;
+    sendTimes.push(sentAt);
     input.value = "";
     input.style.height = "auto";
     forceScroll = true;
