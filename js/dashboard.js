@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
-  query, where, serverTimestamp, runTransaction
+  query, where, serverTimestamp, runTransaction, writeBatch
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { allocateMemberNo } from "./pass.js";
 
@@ -47,6 +47,11 @@ function tsMillis(v) {
 function formatDate(ms) {
   if (!ms) return "";
   return new Date(ms).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+// A pending server timestamp reads as 0 in the same session. Treat it as the newest value.
+function tsNewest(v) {
+  return tsMillis(v) || Number.MAX_SAFE_INTEGER;
 }
 
 function showMsg(el, text, kind = "") {
@@ -199,13 +204,6 @@ function applyRole() {
   $("roleBadge").textContent = roleInfo(role).badge;
   $("roleBadge").className = "badge badge-" + roleInfo(role).cls;
   $("staffControls").classList.toggle("hidden", !isStaff);
-
-  // The Owner account keeps the site in one hand, so it cannot delete itself here.
-  const ownerLocked = role === "owner";
-  $("openDeleteBtn").disabled = ownerLocked;
-  if (ownerLocked) {
-    $("dangerNote").textContent = "The Owner account cannot be deleted. Give the Owner role to another member first if you need to.";
-  }
 }
 
 function renderHeader() {
@@ -445,7 +443,6 @@ $("saveProfileBtn").addEventListener("click", async () => {
 
 /* ---------- Delete account (instant) ---------- */
 function openDeleteModal() {
-  if (profile.role === "owner") return;
   $("deletePassword").value = "";
   showMsg($("deleteMsg"), "");
   $("confirmDeleteBtn").disabled = false;
@@ -475,15 +472,28 @@ async function deleteAccount(password) {
   const cred = EmailAuthProvider.credential(currentUser.email, password);
   await reauthenticateWithCredential(currentUser, cred);
 
-  // 2. Delete all own tickets and all replies under them.
-  const tSnap = await getDocs(query(collection(db, "tickets"), where("authorId", "==", uid)));
-  for (const t of tSnap.docs) {
-    const rSnap = await getDocs(collection(db, "tickets", t.id, "replies"));
-    for (const r of rSnap.docs) await deleteDoc(r.ref);
-    await deleteDoc(t.ref);
+  // 2. Delete tickets and replies.
+  //    Members see only their own tickets. Staff see all tickets, so their replies on other tickets go too.
+  const ticketsSnap = isStaff
+    ? await getDocs(collection(db, "tickets"))
+    : await getDocs(query(collection(db, "tickets"), where("authorId", "==", uid)));
+
+  for (const t of ticketsSnap.docs) {
+    const ownTicket = t.data().authorId === uid;
+    const repliesSnap = await getDocs(collection(db, "tickets", t.id, "replies"));
+    for (const r of repliesSnap.docs) {
+      if (ownTicket || r.data().authorId === uid) await deleteDoc(r.ref);
+    }
+    if (ownTicket) await deleteDoc(t.ref);
   }
 
-  // 3. Delete the profile and the login account.
+  // 3. When the Owner leaves, free the Owner spot so the next account can claim it.
+  if (profile.role === "owner") {
+    await deleteDoc(doc(db, "meta", "owner"));
+  }
+
+  // 4. Delete the profile and the login account.
+  //    The member pass document stays in "passes", so the number stays taken.
   await deleteDoc(doc(db, "users", uid));
   await deleteUser(currentUser);
 }
@@ -534,7 +544,7 @@ async function loadTickets() {
       snap = await getDocs(query(collection(db, "tickets"), where("authorId", "==", currentUser.uid)));
     }
     tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    tickets.sort((a, b) => tsMillis(b.updatedAt || b.createdAt) - tsMillis(a.updatedAt || a.createdAt));
+    tickets.sort((a, b) => tsNewest(b.updatedAt || b.createdAt) - tsNewest(a.updatedAt || a.createdAt));
     renderTicketList();
   } catch (err) {
     console.error(err);
@@ -584,24 +594,29 @@ $("newTicketForm").addEventListener("submit", async (e) => {
   showMsg(msg, "Opening ticket...", "info");
 
   try {
-    const ticketRef = await addDoc(collection(db, "tickets"), {
+    const ticketRef = doc(collection(db, "tickets"));
+    const firstReplyRef = doc(collection(db, "tickets", ticketRef.id, "replies"));
+    const authorName = profile.displayName || currentUser.email;
+
+    // Ticket and first message are saved together, or not at all.
+    const batch = writeBatch(db);
+    batch.set(ticketRef, {
       title,
       category,
       status: "open",
       authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
+      authorName,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
-
-    // The first message is the first reply in the thread.
-    await addDoc(collection(db, "tickets", ticketRef.id, "replies"), {
+    batch.set(firstReplyRef, {
       authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
+      authorName,
       body,
       isStaff: false,
       createdAt: serverTimestamp()
     });
+    await batch.commit();
 
     $("newTicketForm").reset();
     showMsg(msg, "Ticket created.", "ok");
@@ -632,6 +647,13 @@ async function openTicket(id) {
   $("threadStatus").className = "badge " + (STATUS_BADGE[ticket.status] || "badge-open");
   showMsg($("replyMsg"), "");
 
+  // Ticket buttons for the author (close, reopen) and for the author or staff (delete).
+  const isMine = ticket.authorId === currentUser.uid;
+  const status = ticket.status || "open";
+  $("btnOwnClose").classList.toggle("hidden", !isMine || isStaff || status === "closed");
+  $("btnOwnReopen").classList.toggle("hidden", !isMine || isStaff || status !== "closed");
+  $("btnDeleteTicket").classList.toggle("hidden", !(isMine || isStaff));
+
   const box = $("replies");
   box.innerHTML = "";
   box.appendChild(el("p", "empty", "Loading replies..."));
@@ -639,7 +661,7 @@ async function openTicket(id) {
   try {
     const snap = await getDocs(collection(db, "tickets", id, "replies"));
     const replies = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    replies.sort((a, b) => tsMillis(a.createdAt) - tsMillis(b.createdAt));
+    replies.sort((a, b) => tsNewest(a.createdAt) - tsNewest(b.createdAt));
 
     box.innerHTML = "";
     if (!replies.length) {
@@ -719,3 +741,45 @@ async function setStatus(status) {
 $("btnAnswered").addEventListener("click", () => setStatus("answered"));
 $("btnClosed").addEventListener("click", () => setStatus("closed"));
 $("btnReopen").addEventListener("click", () => setStatus("open"));
+
+// The ticket author can close and reopen the own ticket.
+async function setOwnStatus(status) {
+  if (!activeId) return;
+  try {
+    await updateDoc(doc(db, "tickets", activeId), { status, updatedAt: serverTimestamp() });
+    await loadTickets();
+    await openTicket(activeId);
+  } catch (err) {
+    console.error(err);
+    showMsg($("replyMsg"), "Could not change the ticket. Please try again later.", "error");
+  }
+}
+
+$("btnOwnClose").addEventListener("click", () => setOwnStatus("closed"));
+$("btnOwnReopen").addEventListener("click", () => setOwnStatus("open"));
+
+// Delete the open ticket and all its replies (author or staff).
+$("btnDeleteTicket").addEventListener("click", async () => {
+  if (!activeId) return;
+  const ticket = tickets.find((t) => t.id === activeId);
+  if (!ticket) return;
+  if (!window.confirm("Delete this ticket and all replies? This cannot be undone.")) return;
+
+  const btn = $("btnDeleteTicket");
+  btn.disabled = true;
+  try {
+    const rSnap = await getDocs(collection(db, "tickets", activeId, "replies"));
+    for (const r of rSnap.docs) await deleteDoc(r.ref);
+    await deleteDoc(doc(db, "tickets", activeId));
+    activeId = null;
+    $("thread").classList.add("hidden");
+    $("threadEmpty").classList.remove("hidden");
+    await loadTickets();
+    toast("Ticket deleted.");
+  } catch (err) {
+    console.error(err);
+    toast("Could not delete the ticket. Please try again later.");
+  } finally {
+    btn.disabled = false;
+  }
+});

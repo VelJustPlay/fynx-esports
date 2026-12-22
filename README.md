@@ -12,13 +12,13 @@ A static website for the FYNX Esports team.
 - Log in and register with email and password.
 - **Member pass:** every account gets an 8-digit hex number, counted in order: `0x00000001`, `0x00000002`, and so on. The number is picked inside a transaction by `js/pass.js`, skips any number that already has a pass document, and is saved in `passes`. A deleted account keeps its number, so a number is never given twice. When the dashboard opens, it checks that the number is saved under the account. A missing or wrong number is replaced with a new free number automatically. The pass card shows the role name and a colour for each role.
 - **Roles:** Owner, Admin, Moderator, VIP+, VIP and Member.
-  - Owner: sees all tickets, changes ticket status, gives any role. Only one Owner exists. The first account that opens the dashboard becomes Owner. The Owner account cannot delete itself in the site.
+  - Owner: sees all tickets, changes ticket status, deletes tickets, gives any role. Only one Owner exists. The first account that opens the dashboard becomes Owner. If the Owner deletes the own account, the Owner spot is freed and the next account that opens the dashboard becomes Owner.
   - Admin: sees all tickets, changes ticket status, gives Moderator, VIP+, VIP or Member. Cannot change Owner or Admin accounts.
   - Moderator: sees all tickets, replies, and changes ticket status.
   - VIP+, VIP, Member: see only their own tickets and reply.
 - **Profile photo:** upload a JPG or PNG. The site crops it to a square and saves a small compressed copy (256 x 256) in Firestore. No paid storage service is needed.
-- **Tickets and replies:** members open tickets and reply. Staff see all tickets and change the status.
-- **Instant account delete:** a member can delete the own account at any time. The account, profile, tickets and replies are removed at once. There is no waiting time. The user confirms with the password.
+- **Tickets and replies:** members open tickets and reply. A ticket and its first message are saved together in one write. The author can close, reopen and delete the own ticket. Staff see all tickets, reply, change the status and delete tickets.
+- **Instant account delete:** a member can delete the own account at any time. The account, profile, own tickets and all own replies (also staff replies on other tickets) are removed at once. There is no waiting time. The user confirms with the password. The member pass number stays taken. If the Owner deletes the account, the Owner spot is freed.
 - Animations: scroll reveal, hero entrance, member pass tilt, modal and toast motion. They turn off when the system asks for less motion.
 
 ## Pages

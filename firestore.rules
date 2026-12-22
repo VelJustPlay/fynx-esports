@@ -137,12 +137,14 @@ service cloud.firestore {
     }
 
     // The first account that opens the dashboard becomes the Owner. Written once, never changed.
+    // When the Owner deletes the own account, the Owner spot is freed so the next account can claim it.
     match /meta/owner {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'email', 'createdAt']);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // Tickets: members see their own tickets. Owner, Admin and Moderator see all tickets.
