@@ -58,6 +58,19 @@ service cloud.firestore {
         && getAfter(passPath(code)).data.uid == request.auth.uid;
     }
 
+    function ratePath(uid) {
+      return /databases/$(database)/documents/rate/$(uid);
+    }
+
+    // True when the member wrote the own rate counter in this same request,
+    // and the counter is in the allowed limit (1 second pause, max 10 per 30 seconds).
+    function chatRateOk() {
+      return existsAfter(ratePath(request.auth.uid))
+        && getAfter(ratePath(request.auth.uid)).data.uid == request.auth.uid
+        && getAfter(ratePath(request.auth.uid)).data.last == request.time
+        && getAfter(ratePath(request.auth.uid)).data.count <= 10;
+    }
+
     function validProfile() {
       return request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
@@ -194,6 +207,47 @@ service cloud.firestore {
       allow delete: if activeUser() && canManageRoles();
     }
 
+    // Rate limit counter: one document per member. Each chat message writes this
+    // document in the same transaction. The rules accept the message only when the
+    // counter was written in the same request.
+    // Limit: 1 message per second, and at most 10 messages per 30 seconds (all chats together).
+    match /rate/{uid} {
+      function isSelf() {
+        return signedIn() && request.auth.uid == uid;
+      }
+
+      allow read: if activeUser() && isSelf();
+
+      allow create: if activeUser()
+        && isSelf()
+        && request.resource.data.keys().hasOnly(['uid', 'windowStart', 'count', 'last'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.windowStart == request.time
+        && request.resource.data.last == request.time
+        && request.resource.data.count == 1;
+
+      allow update: if activeUser()
+        && isSelf()
+        && request.resource.data.keys().hasOnly(['uid', 'windowStart', 'count', 'last'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.last == request.time
+        && (
+          // Same window: count up, up to 10, with a 1 second pause after the last message.
+          (request.resource.data.windowStart == resource.data.windowStart
+            && request.time < resource.data.windowStart + duration.value(30, 's')
+            && request.resource.data.count == resource.data.count + 1
+            && request.resource.data.count <= 10
+            && request.time >= resource.data.last + duration.value(1, 's'))
+          ||
+          // Window is over: start a new window with count 1.
+          (request.time >= resource.data.windowStart + duration.value(30, 's')
+            && request.resource.data.windowStart == request.time
+            && request.resource.data.count == 1)
+        );
+
+      allow delete: if false;
+    }
+
     // Team chat: every active member reads all messages and replies.
     // A member writes only as themselves. A member deletes only the own messages; staff delete any.
     // Messages cannot be edited. parentId is '' for a post, or the id of the post being replied to.
@@ -201,6 +255,7 @@ service cloud.firestore {
       allow read: if activeUser();
 
       allow create: if activeUser()
+        && chatRateOk()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.body is string
         && request.resource.data.body.size() > 0
@@ -289,6 +344,7 @@ service cloud.firestore {
         allow read: if dmMember();
 
         allow create: if dmMember()
+          && chatRateOk()
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.body is string
           && request.resource.data.body.size() > 0

@@ -3,8 +3,8 @@
 import { auth, db, isConfigured } from "./firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, addDoc, deleteDoc,
-  serverTimestamp, onSnapshot
+  collection, doc, getDoc, getDocs, deleteDoc,
+  serverTimestamp, onSnapshot, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
@@ -514,11 +514,15 @@ async function deleteMessage(m, btn) {
 /* ---------- Write a message ---------- */
 // Rate limit: block spam. One message at a time, a short pause between messages,
 // and a maximum number of messages in a short window.
+// The real limit is in the Firestore rules (rate/{uid}). Each message writes the
+// counter document in the same transaction, so reloading the page or changing
+// the browser code does not reset the limit. This local check only gives a fast message.
 const RATE_COOLDOWN_MS = 1500;
 const RATE_WINDOW_MS = 30000;
 const RATE_MAX = 10;
 let lastSentAt = 0;
 let sendTimes = [];
+let sending = false;
 
 function rateLimitWait() {
   const now = Date.now();
@@ -530,6 +534,37 @@ function rateLimitWait() {
     return RATE_WINDOW_MS - (now - sendTimes[0]);
   }
   return 0;
+}
+
+// Save the counter document and the new message together. The rules accept the
+// message only when this counter document is written in the same transaction.
+async function sendWithRateLimit(base, body, isAll) {
+  const rateRef = doc(db, "rate", currentUser.uid);
+  const msgRef = isAll
+    ? doc(collection(db, "chat"))
+    : doc(collection(db, "dms", dmIdFor(active.peer.id), "messages"));
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(rateRef);
+    const now = Date.now();
+    const data = snap.exists() ? snap.data() : null;
+    const count = (data && Number(data.count)) || 0;
+    const inWindow = !!data && now - tsMillis(data.windowStart) < RATE_WINDOW_MS;
+    if (inWindow && count >= RATE_MAX) {
+      const wait = RATE_WINDOW_MS - (now - tsMillis(data.windowStart));
+      const e = new Error("rate-limited");
+      e.rateWait = wait;
+      throw e;
+    }
+
+    tx.set(rateRef, inWindow
+      ? { uid: currentUser.uid, windowStart: data.windowStart, count: count + 1, last: serverTimestamp() }
+      : { uid: currentUser.uid, windowStart: serverTimestamp(), count: 1, last: serverTimestamp() });
+
+    tx.set(msgRef, isAll
+      ? { ...base, authorRole: profile.role || "member", parentId: "", createdAt: serverTimestamp() }
+      : { ...base, createdAt: serverTimestamp() });
+  });
 }
 
 const input = $("msgInput");
@@ -557,6 +592,7 @@ $("msgForm").addEventListener("submit", async (e) => {
   }
   if (active.type === "dm" && !active.peer) return;
 
+  if (sending) return;
   const waitMs = rateLimitWait();
   if (waitMs > 0) {
     const secs = Math.max(1, Math.ceil(waitMs / 1000));
@@ -564,6 +600,7 @@ $("msgForm").addEventListener("submit", async (e) => {
     return;
   }
 
+  sending = true;
   btn.disabled = true;
   showErr(err, "");
   try {
@@ -573,20 +610,7 @@ $("msgForm").addEventListener("submit", async (e) => {
       authorAvatar: profile.avatar || "",
       body
     };
-    if (active.type === "all") {
-      await addDoc(collection(db, "chat"), {
-        ...base,
-        authorRole: profile.role || "member",
-        parentId: "",
-        createdAt: serverTimestamp()
-      });
-    } else {
-      const dmId = dmIdFor(active.peer.id);
-      await addDoc(collection(db, "dms", dmId, "messages"), {
-        ...base,
-        createdAt: serverTimestamp()
-      });
-    }
+    await sendWithRateLimit(base, body, active.type === "all");
     const sentAt = Date.now();
     lastSentAt = sentAt;
     sendTimes.push(sentAt);
@@ -595,8 +619,17 @@ $("msgForm").addEventListener("submit", async (e) => {
     forceScroll = true;
   } catch (err2) {
     console.error(err2);
-    showErr(err, "Could not send the message. Try again.");
+    const code = err2 && err2.code ? String(err2.code) : "";
+    if (err2 && err2.rateWait > 0) {
+      const secs = Math.max(1, Math.ceil(err2.rateWait / 1000));
+      showErr(err, `Slow down. Wait ${secs} second${secs === 1 ? "" : "s"} before the next message.`);
+    } else if (code.includes("permission-denied")) {
+      showErr(err, "Slow down. Wait a moment before the next message.");
+    } else {
+      showErr(err, "Could not send the message. Try again.");
+    }
   } finally {
+    sending = false;
     btn.disabled = false;
     input.focus();
   }
