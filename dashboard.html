@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222h">
+  <link rel="stylesheet" href="css/style.css?v=20261222i">
 </head>
 <body>
   <header class="site-header">
@@ -74,7 +74,7 @@
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
           </span>
           <span class="members-toggle-text">
-            <strong>Team chat</strong>
+            <strong>Team chat <span class="unread-badge hidden" id="chatUnread">0</span></strong>
             <span class="hint" id="chatCount">Open to chat with all FYNX members</span>
           </span>
           <span class="members-toggle-action">
@@ -101,15 +101,79 @@
         </div>
       </div>
 
-      <!-- Manage members (Owner and Admin): small bar, opens on click -->
-      <div class="panel rise hidden members-panel" id="membersPanel">
+      <!-- Events: Owner and Admin publish, all members join -->
+      <div class="panel rise events-panel" id="eventsPanel">
+        <button class="members-toggle" id="eventsToggle" type="button" aria-expanded="false" aria-controls="eventsBody">
+          <span class="members-toggle-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          </span>
+          <span class="members-toggle-text">
+            <strong>Events</strong>
+            <span class="hint" id="eventsCount">Open to see events and sign up</span>
+          </span>
+          <span class="members-toggle-action">
+            <span id="eventsToggleLabel">Open</span>
+            <svg class="chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </span>
+        </button>
+
+        <div class="members-body hidden" id="eventsBody">
+          <div class="event-admin hidden" id="eventAdmin">
+            <button class="btn btn-primary btn-sm" id="newEventToggle" type="button" aria-expanded="false" aria-controls="eventForm">New event</button>
+            <form class="event-form hidden" id="eventForm" novalidate>
+              <div class="field">
+                <label for="eventTitle">Title</label>
+                <input id="eventTitle" type="text" maxlength="80" placeholder="For example: FYNX Community Cup" required>
+              </div>
+              <div class="event-form-row">
+                <div class="field">
+                  <label for="eventGame">Game</label>
+                  <input id="eventGame" type="text" maxlength="40" placeholder="For example: Rocket League" required>
+                </div>
+                <div class="field">
+                  <label for="eventDate">Date and time</label>
+                  <input id="eventDate" type="datetime-local" required>
+                </div>
+                <div class="field">
+                  <label for="eventSlots">Slots</label>
+                  <input id="eventSlots" type="number" min="1" max="500" value="10" required>
+                </div>
+              </div>
+              <div class="field">
+                <label for="eventInfo">Info (optional)</label>
+                <textarea id="eventInfo" maxlength="1000" placeholder="Rules, prizes, how to join..."></textarea>
+              </div>
+              <div class="field">
+                <label for="eventImage">Picture (optional)</label>
+                <input type="file" id="eventImage" accept="image/*">
+                <div class="event-image-preview hidden" id="eventImagePreview">
+                  <img src="" alt="Event picture preview" id="eventImagePreviewImg">
+                  <button class="btn btn-ghost btn-sm" id="eventImageRemove" type="button">Remove picture</button>
+                </div>
+                <p class="hint">JPG or PNG, up to 8 MB. The picture is resized for fast loading.</p>
+              </div>
+              <p class="form-msg" id="eventMsg" role="alert"></p>
+              <div class="modal-actions event-form-actions">
+                <button class="btn btn-ghost btn-sm" id="eventCancelBtn" type="button">Cancel</button>
+                <button class="btn btn-primary btn-sm" id="eventSaveBtn" type="submit">Publish event</button>
+              </div>
+            </form>
+          </div>
+          <div class="event-list" id="eventList">
+            <p class="empty">Loading events...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Members: every member sees the list and profiles. Owner and Admin also manage roles. -->
+      <div class="panel rise members-panel" id="membersPanel">
         <button class="members-toggle" id="membersToggle" type="button" aria-expanded="false" aria-controls="membersBody">
           <span class="members-toggle-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </span>
           <span class="members-toggle-text">
-            <strong>Manage members</strong>
-            <span class="hint" id="membersCount">Open to see accounts and roles</span>
+            <strong>Members</strong>
+            <span class="hint" id="membersCount">Open to see all members and roles</span>
           </span>
           <span class="members-toggle-action">
             <span id="membersToggleLabel">Open</span>
@@ -119,7 +183,7 @@
 
         <div class="members-body hidden" id="membersBody">
           <div class="members-head">
-            <p class="hint" id="membersHint">Pick a role. It saves at once.</p>
+            <p class="hint" id="membersHint">Click a member to see the profile.</p>
             <form class="member-search" id="memberSearchForm" role="search">
               <input id="memberSearch" type="search" placeholder="Search code (0x...), name or email" autocomplete="off" aria-label="Search members">
               <button class="btn btn-primary btn-sm" type="submit">Search</button>
@@ -174,8 +238,26 @@
               <label for="displayName">Display name</label>
               <input id="displayName" type="text" maxlength="32" autocomplete="nickname">
             </div>
+            <div class="field">
+              <label for="gameId">Game ID (optional)</label>
+              <input id="gameId" type="text" maxlength="60" placeholder="In-game name or ID" autocomplete="off">
+            </div>
+            <div class="event-form-row">
+              <div class="field">
+                <label for="twitch">Twitch (optional)</label>
+                <input id="twitch" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="youtube">YouTube (optional)</label>
+                <input id="youtube" type="text" maxlength="200" placeholder="channel or link" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="xLink">X (optional)</label>
+                <input id="xLink" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
+              </div>
+            </div>
             <p class="form-msg" id="profileMsg" role="alert"></p>
-            <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save name</button>
+            <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save profile</button>
           </div>
 
           <!-- New ticket -->
@@ -268,6 +350,14 @@
     </div>
   </main>
 
+  <!-- Member profile modal -->
+  <div class="modal-backdrop hidden" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileModalName">
+    <div class="modal profile-modal">
+      <button class="modal-close" id="profileCloseBtn" type="button" aria-label="Close profile">×</button>
+      <div id="profileCard"></div>
+    </div>
+  </div>
+
   <!-- Delete account modal -->
   <div class="modal-backdrop hidden" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
     <div class="modal">
@@ -295,6 +385,6 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script type="module" src="js/dashboard.js?v=20261222h"></script>
+  <script type="module" src="js/dashboard.js?v=20261222i"></script>
 </body>
 </html>

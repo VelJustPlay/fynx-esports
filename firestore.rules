@@ -63,7 +63,15 @@ service cloud.firestore {
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 40
         && request.resource.data.get('avatar', '') is string
-        && request.resource.data.get('avatar', '').size() < 200000;
+        && request.resource.data.get('avatar', '').size() < 200000
+        && request.resource.data.get('gameId', '') is string
+        && request.resource.data.get('gameId', '').size() <= 60
+        && request.resource.data.get('twitch', '') is string
+        && request.resource.data.get('twitch', '').size() <= 200
+        && request.resource.data.get('youtube', '') is string
+        && request.resource.data.get('youtube', '').size() <= 200
+        && request.resource.data.get('x', '') is string
+        && request.resource.data.get('x', '').size() <= 200;
     }
 
     // Users: each member owns one profile document.
@@ -73,8 +81,8 @@ service cloud.firestore {
         return request.auth.uid == userId;
       }
 
-      // A member reads the own profile. Owner and Admin read all profiles (for role management).
-      allow read: if activeUser() && (isSelf() || canManageRoles());
+      // Every active member reads the member list (member directory and profiles).
+      allow read: if activeUser();
 
       allow create: if activeUser()
         && isSelf()
@@ -92,7 +100,7 @@ service cloud.firestore {
         && validProfile()
         && request.resource.data.email == resource.data.email
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt', 'gameId', 'twitch', 'youtube', 'x'])
         && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt is timestamp)
         && (request.resource.data.role == resource.data.role
             || (resource.data.role != 'owner'
@@ -262,6 +270,49 @@ service cloud.firestore {
         allow delete: if activeUser()
           && (isStaff() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
 
+        allow update: if false;
+      }
+    }
+
+    // Events: Owner and Admin publish and delete. Every active member reads them and signs up.
+    match /events/{eventId} {
+      function validEvent() {
+        return request.resource.data.keys().hasOnly(['title', 'game', 'date', 'slots', 'info', 'image', 'authorId', 'authorName', 'createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 2
+          && request.resource.data.title.size() <= 80
+          && request.resource.data.game is string
+          && request.resource.data.game.size() <= 40
+          && request.resource.data.date is timestamp
+          && request.resource.data.slots is int
+          && request.resource.data.slots >= 1
+          && request.resource.data.slots <= 500
+          && request.resource.data.info is string
+          && request.resource.data.info.size() <= 1000
+          && request.resource.data.image is string
+          && request.resource.data.image.size() < 600000
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() <= 80;
+      }
+
+      allow read: if activeUser();
+      allow create, update: if activeUser() && canManageRoles() && validEvent();
+      allow delete: if activeUser() && canManageRoles();
+
+      // Sign-ups: one document per member. A member joins and leaves as themselves.
+      // Owner and Admin can remove a sign-up when they delete an event.
+      match /signups/{uid} {
+        allow read: if activeUser();
+        allow create: if activeUser()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'avatar', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.get('avatar', '') is string
+          && request.resource.data.get('avatar', '').size() < 200000;
+        allow delete: if activeUser() && (uid == request.auth.uid || canManageRoles());
         allow update: if false;
       }
     }

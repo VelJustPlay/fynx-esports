@@ -26,7 +26,12 @@ let broadcastUnsub = null;
 let broadcastData = null;
 let openReplyId = null;
 const replyDraft = { postId: null, text: "" };
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "" };
+let eventsUnsub = null;
+let eventsData = [];
+const eventSignups = {};
+const eventSignupUnsubs = {};
+let newEventImage = "";
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
 
@@ -117,6 +122,8 @@ if (!isConfigured) {
   $("whoami").textContent = "Not available right now.";
   $("dashGrid").classList.add("hidden");
   $("chatPanel").classList.add("hidden");
+  $("eventsPanel").classList.add("hidden");
+  $("membersPanel").classList.add("hidden");
   $("logoutBtn").classList.add("hidden");
 } else {
   onAuthStateChanged(auth, async (user) => {
@@ -153,7 +160,11 @@ if (!isConfigured) {
         avatar: "",
         memberNo: "",
         role: "member",
-        createdAt: null
+        createdAt: null,
+        gameId: "",
+        twitch: "",
+        youtube: "",
+        x: ""
       };
       showMsg($("profileMsg"), "Could not load your profile. Please try again later.", "error");
     }
@@ -177,10 +188,9 @@ if (!isConfigured) {
       console.error("Last login update failed:", err);
     }
 
-    if (canManageRoles) {
-      $("membersPanel").classList.remove("hidden");
-      loadMembers();
-    }
+    $("membersPanel").classList.remove("hidden");
+    loadMembers();
+    watchEvents();
     await loadTickets();
     watchTickets();
     watchChat();
@@ -245,7 +255,11 @@ async function loadProfile() {
     avatar: data.avatar || "",
     memberNo: data.memberNo || "",
     role: data.role || "member",
-    createdAt: data.createdAt || null
+    createdAt: data.createdAt || null,
+    gameId: data.gameId || "",
+    twitch: data.twitch || "",
+    youtube: data.youtube || "",
+    x: data.x || ""
   };
 }
 
@@ -263,6 +277,16 @@ function applyRole() {
   if (bForm) bForm.classList.toggle("hidden", !canManageRoles);
   const bFoot = $("broadcastFoot");
   if (bFoot) bFoot.classList.toggle("hidden", !canManageRoles);
+
+  // Only the Owner and Admin publish events.
+  const eventAdmin = $("eventAdmin");
+  if (eventAdmin) eventAdmin.classList.toggle("hidden", !canManageRoles);
+  const membersHint = $("membersHint");
+  if (membersHint) {
+    membersHint.textContent = canManageRoles
+      ? "Pick a role. It saves at once. Click a member to see the profile."
+      : "Click a member to see the profile.";
+  }
 }
 
 function renderHeader() {
@@ -286,6 +310,10 @@ function renderPass() {
 
 function renderProfile() {
   $("displayName").value = profile.displayName;
+  $("gameId").value = profile.gameId || "";
+  $("twitch").value = profile.twitch || "";
+  $("youtube").value = profile.youtube || "";
+  $("xLink").value = profile.x || "";
   renderAvatar($("profileAvatar"), profile.avatar, profile.displayName);
   const chatMe = $("chatMe");
   if (chatMe) renderAvatar(chatMe, profile.avatar, profile.displayName);
@@ -420,7 +448,7 @@ function renderMembers() {
   const count = $("membersCount");
   if (count) {
     const n = membersCache.length;
-    count.textContent = `${n} ${n === 1 ? "account" : "accounts"} · open to manage roles`;
+    count.textContent = `${n} ${n === 1 ? "account" : "accounts"} · open to see members`;
   }
 
   list.innerHTML = "";
@@ -448,6 +476,19 @@ function renderMembers() {
     who.appendChild(info);
     row.appendChild(who);
 
+    // Open the member profile modal.
+    who.classList.add("member-open");
+    who.setAttribute("role", "button");
+    who.tabIndex = 0;
+    who.title = "Open profile";
+    who.addEventListener("click", () => openProfileModal(u));
+    who.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openProfileModal(u);
+      }
+    });
+
     // Pass code.
     const passCell = el("div", "member-cell");
     passCell.appendChild(el("span", "cell-label", "Pass"));
@@ -468,8 +509,17 @@ function renderMembers() {
     joinedCell.appendChild(el("span", "", joinedMs ? formatDate(joinedMs) : "—"));
     row.appendChild(joinedCell);
 
-    // Controls: custom role dropdown, plus Remove for the Owner.
+    // Controls: role dropdown and Remove for the Owner/Admin. Other members get a View button.
     const controls = el("div", "member-controls");
+    if (!canManageRoles) {
+      const viewBtn = el("button", "btn btn-ghost btn-sm", "View profile");
+      viewBtn.type = "button";
+      viewBtn.addEventListener("click", () => openProfileModal(u));
+      controls.appendChild(viewBtn);
+      row.appendChild(controls);
+      list.appendChild(row);
+      continue;
+    }
     const allowed = assignableRoles(u, profile.role);
     const locked = u.id === currentUser.uid || allowed.length === 0;
     const options = locked ? [currentRole] : allowed;
@@ -608,6 +658,16 @@ async function removeMember(u, btn) {
       if (m.data().authorId === u.id) await deleteDoc(m.ref);
     }
 
+    // Event sign-ups of this member.
+    try {
+      const eventsSnap = await getDocs(collection(db, "events"));
+      for (const ev of eventsSnap.docs) {
+        await deleteDoc(doc(db, "events", ev.id, "signups", u.id));
+      }
+    } catch (err) {
+      console.error("Sign-up cleanup failed:", err);
+    }
+
     // Block the login, then delete the profile. The member pass number stays taken in "passes".
     await setDoc(doc(db, "removed", u.id), { at: serverTimestamp(), by: currentUser.uid });
     await deleteDoc(doc(db, "users", u.id));
@@ -700,27 +760,45 @@ $("saveProfileBtn").addEventListener("click", async () => {
   if (!currentUser) return;
   const msg = $("profileMsg");
   const name = $("displayName").value.trim();
+  const gameId = $("gameId").value.trim();
+  const twitch = $("twitch").value.trim();
+  const youtube = $("youtube").value.trim();
+  const x = $("xLink").value.trim();
 
   if (name.length < 2 || name.length > 32) {
     showMsg(msg, "The display name must have 2 to 32 characters.", "error");
     return;
   }
+  if (gameId.length > 60) {
+    showMsg(msg, "The game ID can have up to 60 characters.", "error");
+    return;
+  }
+  if (twitch.length > 200 || youtube.length > 200 || x.length > 200) {
+    showMsg(msg, "A social link can have up to 200 characters.", "error");
+    return;
+  }
 
   $("saveProfileBtn").disabled = true;
   try {
-    await updateProfile(currentUser, { displayName: name });
-    await updateDoc(doc(db, "users", currentUser.uid), { displayName: name });
+    if (name !== profile.displayName) await updateProfile(currentUser, { displayName: name });
+    await updateDoc(doc(db, "users", currentUser.uid), { displayName: name, gameId, twitch, youtube, x });
     profile.displayName = name;
+    profile.gameId = gameId;
+    profile.twitch = twitch;
+    profile.youtube = youtube;
+    profile.x = x;
+    const cached = membersCache.find((m) => m.id === currentUser.uid);
+    if (cached) Object.assign(cached, { displayName: name, gameId, twitch, youtube, x });
     renderHeader();
     renderPass();
     renderProfile();
-    showMsg(msg, "Name saved.", "ok");
-    toast("Display name saved.");
+    showMsg(msg, "Profile saved.", "ok");
+    toast("Profile saved.");
     await loadTickets();
     if (activeId) await openTicket(activeId);
   } catch (err) {
     console.error(err);
-    showMsg(msg, "Could not save the name. Try again.", "error");
+    showMsg(msg, "Could not save the profile. Try again.", "error");
   } finally {
     $("saveProfileBtn").disabled = false;
   }
@@ -790,6 +868,14 @@ async function deleteAccount(password) {
   // 2b. Team chat messages and replies written by this account.
   const chatSnap = await getDocs(query(collection(db, "chat"), where("authorId", "==", uid)));
   for (const m of chatSnap.docs) await deleteDoc(m.ref);
+
+  // 2c. Event sign-ups of this account.
+  try {
+    const eventsSnap = await getDocs(collection(db, "events"));
+    for (const ev of eventsSnap.docs) await deleteDoc(doc(db, "events", ev.id, "signups", uid));
+  } catch (err) {
+    console.error("Sign-up cleanup failed:", err);
+  }
 
   // 3. When the Owner leaves, free the Owner spot so the next account can claim it.
   //    This is best effort: a blocked step here must not stop the account deletion.
@@ -1212,8 +1298,19 @@ $("btnDeleteTicket").addEventListener("click", async () => {
 // Only the Owner and Admin write or delete it.
 function watchBroadcast() {
   if (broadcastUnsub || !currentUser) return;
+  let ready = false;
+  let lastKey = "";
   broadcastUnsub = onSnapshot(doc(db, "broadcasts", "latest"), (snap) => {
     broadcastData = snap.exists() ? snap.data() : null;
+    // A new broadcast from another member: notify in the desktop app.
+    const key = broadcastData
+      ? `${broadcastData.authorId || ""}|${broadcastData.body || ""}|${tsMillis(broadcastData.createdAt)}`
+      : "";
+    if (ready && key && key !== lastKey && broadcastData.authorId !== currentUser.uid) {
+      notifyDesktop("New broadcast", String(broadcastData.body || "").slice(0, 170));
+    }
+    if (key) lastKey = key;
+    ready = true;
     renderBroadcast();
   }, (err) => {
     console.error(err);
@@ -1286,11 +1383,97 @@ $("broadcastDeleteBtn").addEventListener("click", async () => {
 });
 
 /* ---------- Team chat ---------- */
+// Desktop app: show a Windows notification for new messages.
+function notifyDesktop(title, body) {
+  try {
+    if (window.fynxDesktop && typeof window.fynxDesktop.notify === "function") {
+      window.fynxDesktop.notify(title, body);
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// Chat unread badge: the time the member last read the chat on this device.
+function chatSeenKey() {
+  return "fynxChatSeen:" + (currentUser ? currentUser.uid : "");
+}
+function chatSeenAt() {
+  try {
+    return Number(localStorage.getItem(chatSeenKey())) || 0;
+  } catch (err) {
+    return 0;
+  }
+}
+function isChatOpen() {
+  const body = $("chatBodyWrap");
+  return !!body && !body.classList.contains("hidden");
+}
+function markChatSeen(redraw) {
+  try {
+    localStorage.setItem(chatSeenKey(), String(Date.now()));
+  } catch (err) {
+    console.error(err);
+  }
+  const badge = $("chatUnread");
+  if (badge) badge.classList.add("hidden");
+  if (redraw) renderChat();
+}
+
+// Turn @name into a highlighted mention. Mark when the mention is for the current member.
+function mentionFragment(text) {
+  const frag = document.createDocumentFragment();
+  const str = String(text || "");
+  const myName = String(profile.displayName || "").trim().toLowerCase();
+  const myFlat = myName.replace(/\s+/g, "");
+  const re = /@[A-Za-z0-9_.\-+]+/g;
+  let last = 0;
+  let mentionsMe = false;
+  let m;
+  while ((m = re.exec(str))) {
+    if (m.index > last) frag.appendChild(document.createTextNode(str.slice(last, m.index)));
+    const token = m[0].slice(1).toLowerCase();
+    const me = !!myName && (token === myName || token === myFlat || (token.length >= 3 && myName.startsWith(token)));
+    frag.appendChild(el("span", "mention" + (me ? " me" : ""), m[0]));
+    if (me) mentionsMe = true;
+    last = m.index + m[0].length;
+  }
+  if (last < str.length) frag.appendChild(document.createTextNode(str.slice(last)));
+  return { frag, mentionsMe };
+}
+
+// Scroll to a chat post and flash it.
+function jumpToChatPost(id) {
+  const node = document.getElementById("chat-" + id);
+  if (!node) return;
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  node.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  node.classList.remove("flash");
+  void node.offsetWidth;
+  node.classList.add("flash");
+  setTimeout(() => node.classList.remove("flash"), 1600);
+}
+
 // All signed-in members read the same chat. New posts and replies show up at once.
 function watchChat() {
   if (chatUnsub || !currentUser) return;
+  let ready = false;
+  const known = new Set();
   chatUnsub = onSnapshot(collection(db, "chat"), (snap) => {
     chatMessages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+    // New messages from other members: notify in the desktop app.
+    const fresh = chatMessages.filter((m) => !known.has(m.id));
+    chatMessages.forEach((m) => known.add(m.id));
+    if (ready && fresh.length) {
+      const others = fresh.filter((m) => m.authorId !== currentUser.uid);
+      if (others.length) {
+        const last = others[others.length - 1];
+        notifyDesktop("New chat message", `${last.authorName || "Member"}: ${String(last.body || "").slice(0, 140)}`);
+      }
+    }
+    ready = true;
+    if (isChatOpen()) markChatSeen(false);
     renderChat();
   }, (err) => {
     console.error(err);
@@ -1328,6 +1511,15 @@ function renderChat() {
       : "Open to chat with all FYNX members";
   }
 
+  // Unread badge on the small bar: messages from other members since the chat was last read.
+  const seen = chatSeenAt();
+  const unread = chatMessages.filter((m) => m.authorId !== currentUser.uid && tsMillis(m.createdAt) > seen).length;
+  const badge = $("chatUnread");
+  if (badge) {
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.classList.toggle("hidden", unread === 0 || isChatOpen());
+  }
+
   list.innerHTML = "";
   if (!posts.length) {
     list.appendChild(el("p", "empty", "No messages yet. Say hello to the team!"));
@@ -1336,13 +1528,18 @@ function renderChat() {
 
   for (const post of posts) {
     const card = el("article", "chat-post" + (post.authorId === currentUser.uid ? " own" : ""));
+    card.id = "chat-" + post.id;
     const avatar = el("div", "avatar chat-avatar");
     renderAvatar(avatar, post.authorAvatar || "", post.authorName || "Member");
     card.appendChild(avatar);
 
     const main = el("div", "chat-main");
     main.appendChild(chatMeta(post));
-    main.appendChild(el("p", "chat-text", post.body || ""));
+    const postText = mentionFragment(post.body || "");
+    const postP = el("p", "chat-text");
+    postP.appendChild(postText.frag);
+    if (postText.mentionsMe && post.authorId !== currentUser.uid) card.classList.add("mentions-me");
+    main.appendChild(postP);
 
     const actions = el("div", "chat-actions");
     const replyBtn = el("button", "chat-link", "Reply");
@@ -1371,22 +1568,32 @@ function renderChat() {
       const box = el("div", "chat-replies");
       for (const r of kids) {
         const row = el("div", "chat-reply");
+        row.id = "chat-" + r.id;
         const rAvatar = el("div", "avatar chat-avatar sm");
         renderAvatar(rAvatar, r.authorAvatar || "", r.authorName || "Member");
         row.appendChild(rAvatar);
 
         const rMain = el("div", "chat-main");
         rMain.appendChild(chatMeta(r));
-        rMain.appendChild(el("p", "chat-text", r.body || ""));
+        const replyText = mentionFragment(r.body || "");
+        const replyP = el("p", "chat-text");
+        replyP.appendChild(replyText.frag);
+        if (replyText.mentionsMe && r.authorId !== currentUser.uid) row.classList.add("mentions-me");
+        rMain.appendChild(replyP);
+        const rActions = el("div", "chat-actions");
+        const jump = el("button", "chat-link", "Show post");
+        jump.type = "button";
+        jump.title = "Go to the post this reply belongs to";
+        jump.addEventListener("click", () => jumpToChatPost(post.id));
+        rActions.appendChild(jump);
         if (r.authorId === currentUser.uid || isStaff) {
-          const rActions = el("div", "chat-actions");
           const rDel = el("button", "chat-link danger", "Delete");
           rDel.type = "button";
           rDel.title = "Delete this reply";
           rDel.addEventListener("click", () => deleteChatMessage(r, rDel));
           rActions.appendChild(rDel);
-          rMain.appendChild(rActions);
         }
+        rMain.appendChild(rActions);
         row.appendChild(rMain);
         box.appendChild(row);
       }
@@ -1498,8 +1705,14 @@ async function deleteChatMessage(msg, btn) {
     const open = body.classList.toggle("hidden") === false;
     btn.setAttribute("aria-expanded", String(open));
     if (label) label.textContent = open ? "Close" : "Open";
+    if (open && currentUser) markChatSeen(true);
   });
 })();
+
+// When the tab comes back and the chat is open, clear the unread badge.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && currentUser && isChatOpen()) markChatSeen(true);
+});
 
 $("chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1526,6 +1739,447 @@ $("chatForm").addEventListener("submit", async (e) => {
   } catch (err) {
     console.error(err);
     showMsg(msg, "Could not send the message. Try again.", "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- Member directory: profile modal ---------- */
+function socialLink(value, base) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return base + raw.replace(/^@/, "");
+}
+
+function youtubeLink(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return "https://youtube.com/@" + raw.replace(/^@/, "");
+}
+
+function openProfileModal(u) {
+  const card = $("profileCard");
+  if (!card) return;
+  card.innerHTML = "";
+  const role = ROLE_INFO[u.role] ? u.role : "member";
+
+  const head = el("div", "profile-modal-head");
+  const avatar = el("div", "avatar avatar-lg");
+  renderAvatar(avatar, u.avatar || "", u.displayName || u.email || "?");
+  head.appendChild(avatar);
+  const info = el("div", "profile-modal-info");
+  const name = el("h2", "", u.displayName || "Member");
+  name.id = "profileModalName";
+  info.appendChild(name);
+  info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
+  head.appendChild(info);
+  card.appendChild(head);
+
+  const rows = [];
+  if (u.id === currentUser.uid || canManageRoles) rows.push(["Email", u.email || "—"]);
+  rows.push(["Pass", "0x" + (u.memberNo || "--------")]);
+  const joined = tsMillis(u.createdAt);
+  if (joined) rows.push(["Joined", new Date(joined).toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" })]);
+  if (u.gameId) rows.push(["Game ID", u.gameId]);
+  const facts = el("dl", "profile-facts");
+  for (const [label, value] of rows) {
+    facts.appendChild(el("dt", "", label));
+    facts.appendChild(el("dd", "", value));
+  }
+  card.appendChild(facts);
+
+  const links = el("div", "profile-links");
+  const socials = [
+    ["Twitch", socialLink(u.twitch, "https://twitch.tv/")],
+    ["YouTube", youtubeLink(u.youtube)],
+    ["X", socialLink(u.x, "https://x.com/")]
+  ];
+  for (const [label, href] of socials) {
+    if (!href) continue;
+    const a = el("a", "profile-link", label);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    links.appendChild(a);
+  }
+  if (links.childNodes.length) card.appendChild(links);
+
+  $("profileModal").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  setTimeout(() => $("profileCloseBtn").focus(), 40);
+}
+
+function closeProfileModal() {
+  $("profileModal").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+$("profileCloseBtn").addEventListener("click", closeProfileModal);
+$("profileModal").addEventListener("click", (e) => {
+  if (e.target === $("profileModal")) closeProfileModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("profileModal").classList.contains("hidden")) closeProfileModal();
+});
+
+/* ---------- Events: Owner and Admin publish, all members join ---------- */
+function eventMs(ev) {
+  const d = ev && ev.date;
+  if (!d) return 0;
+  if (typeof d.toMillis === "function") return d.toMillis();
+  if (typeof d.seconds === "number") return d.seconds * 1000;
+  if (d instanceof Date) return d.getTime();
+  return 0;
+}
+
+function watchEvents() {
+  if (eventsUnsub || !currentUser) return;
+  eventsUnsub = onSnapshot(collection(db, "events"), (snap) => {
+    eventsData = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const ids = new Set(eventsData.map((ev) => ev.id));
+    for (const ev of eventsData) {
+      if (eventSignupUnsubs[ev.id]) continue;
+      eventSignupUnsubs[ev.id] = onSnapshot(collection(db, "events", ev.id, "signups"), (s) => {
+        eventSignups[ev.id] = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderEvents();
+      }, (err) => console.error(err));
+    }
+    // Stop listeners for deleted events.
+    for (const id of Object.keys(eventSignupUnsubs)) {
+      if (ids.has(id)) continue;
+      try { eventSignupUnsubs[id](); } catch (err) { console.error(err); }
+      delete eventSignupUnsubs[id];
+      delete eventSignups[id];
+    }
+    renderEvents();
+  }, (err) => {
+    console.error(err);
+    const list = $("eventList");
+    if (list) {
+      list.innerHTML = "";
+      list.appendChild(el("p", "empty", "Could not load events. Please try again later."));
+    }
+  });
+}
+
+function renderEvents() {
+  const list = $("eventList");
+  if (!list) return;
+  const now = Date.now();
+  const items = eventsData.slice().sort((a, b) => {
+    const am = eventMs(a);
+    const bm = eventMs(b);
+    const ap = !!am && am < now;
+    const bp = !!bm && bm < now;
+    if (ap !== bp) return ap ? 1 : -1;
+    return ap ? bm - am : am - bm;
+  });
+
+  const upcoming = items.filter((ev) => {
+    const ms = eventMs(ev);
+    return !ms || ms >= now;
+  }).length;
+  const count = $("eventsCount");
+  if (count) {
+    count.textContent = eventsData.length
+      ? `${upcoming} upcoming · ${eventsData.length} ${eventsData.length === 1 ? "event" : "events"} in total`
+      : "Open to see events and sign up";
+  }
+
+  list.innerHTML = "";
+  if (!items.length) {
+    list.appendChild(el("p", "empty", canManageRoles ? "No events yet. Click \"New event\" to publish one." : "No events yet. Check back soon."));
+    return;
+  }
+
+  for (const ev of items) {
+    const ms = eventMs(ev);
+    const past = !!ms && ms < now;
+    const people = (eventSignups[ev.id] || []).slice().sort((a, b) => tsNewest(a.createdAt) - tsNewest(b.createdAt));
+    const slots = Number(ev.slots) || 0;
+    const joined = people.some((p) => p.uid === currentUser.uid);
+    const full = slots > 0 && people.length >= slots && !joined;
+
+    const card = el("article", "event-card" + (past ? " past" : ""));
+    const imgSrc = String(ev.image || "");
+    if (imgSrc.startsWith("data:image/") || imgSrc.startsWith("https://")) {
+      const img = document.createElement("img");
+      img.className = "event-img";
+      img.src = imgSrc;
+      img.alt = ev.title || "Event picture";
+      img.loading = "lazy";
+      card.appendChild(img);
+    }
+
+    const body = el("div", "event-body");
+    const head = el("div", "event-head");
+    head.appendChild(el("h3", "", ev.title || "Event"));
+    if (ev.game) head.appendChild(el("span", "badge badge-event", ev.game));
+    if (past) head.appendChild(el("span", "badge badge-closed", "Past"));
+    body.appendChild(head);
+
+    const meta = el("div", "event-meta");
+    if (ms) {
+      meta.appendChild(el("span", "", new Date(ms).toLocaleString([], { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })));
+    }
+    meta.appendChild(el("span", "", "by " + (ev.authorName || "Staff")));
+    body.appendChild(meta);
+
+    if (ev.info) body.appendChild(el("p", "event-info", ev.info));
+
+    // Spots bar.
+    const spots = el("div", "event-spots");
+    spots.appendChild(el("span", "", `${people.length} / ${slots} joined`));
+    const bar = el("div", "event-bar");
+    const fill = document.createElement("span");
+    fill.style.width = (slots ? Math.min(100, Math.round((people.length / slots) * 100)) : 0) + "%";
+    bar.appendChild(fill);
+    spots.appendChild(bar);
+    body.appendChild(spots);
+
+    // Members who joined.
+    if (people.length) {
+      const pl = el("div", "event-people");
+      for (const p of people) {
+        const member = membersCache.find((u) => u.id === p.uid);
+        const chip = el(member ? "button" : "span", "event-person");
+        if (member) {
+          chip.type = "button";
+          chip.title = "Open profile";
+          chip.addEventListener("click", () => openProfileModal(member));
+        }
+        const av = el("div", "avatar");
+        renderAvatar(av, p.avatar || (member && member.avatar) || "", p.name || "Member");
+        chip.appendChild(av);
+        chip.appendChild(el("span", "", p.name || "Member"));
+        pl.appendChild(chip);
+      }
+      body.appendChild(pl);
+    }
+
+    // Actions: Join or Leave for all members. Delete for Owner and Admin.
+    const actions = el("div", "event-actions");
+    if (!past) {
+      const joinBtn = el("button", "btn btn-sm " + (joined ? "btn-ghost" : "btn-primary"), joined ? "Leave event" : full ? "Event is full" : "Join event");
+      joinBtn.type = "button";
+      joinBtn.disabled = full;
+      joinBtn.addEventListener("click", () => setEventSignup(ev, joinBtn, joined, people.length, slots));
+      actions.appendChild(joinBtn);
+    }
+    if (canManageRoles) {
+      const del = el("button", "btn btn-danger btn-sm", "Delete event");
+      del.type = "button";
+      del.addEventListener("click", () => deleteEvent(ev, del));
+      actions.appendChild(del);
+    }
+    body.appendChild(actions);
+
+    card.appendChild(body);
+    list.appendChild(card);
+  }
+}
+
+async function setEventSignup(ev, btn, joined, count, slots) {
+  if (!currentUser) return;
+  btn.disabled = true;
+  try {
+    const ref = doc(db, "events", ev.id, "signups", currentUser.uid);
+    if (joined) {
+      await deleteDoc(ref);
+      toast("You left the event.");
+    } else {
+      if (slots > 0 && count >= slots) {
+        toast("This event is full.");
+        btn.disabled = false;
+        return;
+      }
+      await setDoc(ref, {
+        uid: currentUser.uid,
+        name: profile.displayName || currentUser.email,
+        avatar: profile.avatar || "",
+        createdAt: serverTimestamp()
+      });
+      toast("You joined the event.");
+    }
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    toast("Could not save your sign-up. Please try again later.");
+  }
+}
+
+async function deleteEvent(ev, btn) {
+  if (!canManageRoles) return;
+  if (!window.confirm(`Delete the event "${ev.title || "Event"}"? Sign-ups go too. This cannot be undone.`)) return;
+  btn.disabled = true;
+  try {
+    const snap = await getDocs(collection(db, "events", ev.id, "signups"));
+    for (const s of snap.docs) await deleteDoc(s.ref);
+    await deleteDoc(doc(db, "events", ev.id));
+    toast("Event deleted.");
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    toast("Could not delete the event. Please try again later.");
+  }
+}
+
+// Shrink an event picture to a small JPEG data URL so it fits in the free Firestore tier.
+function compressPicture(file, maxW, quality) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxW / img.width);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read the image."));
+    };
+    img.src = url;
+  });
+}
+
+function resetEventForm() {
+  const form = $("eventForm");
+  if (!form) return;
+  form.reset();
+  newEventImage = "";
+  $("eventImagePreview").classList.add("hidden");
+  $("eventImagePreviewImg").removeAttribute("src");
+  form.classList.add("hidden");
+  const toggle = $("newEventToggle");
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.textContent = "New event";
+  }
+  showMsg($("eventMsg"), "", "");
+}
+
+// The Events panel starts small and opens on click.
+(function initEventsToggle() {
+  const btn = $("eventsToggle");
+  const body = $("eventsBody");
+  const label = $("eventsToggleLabel");
+  if (!btn || !body) return;
+  btn.addEventListener("click", () => {
+    const open = body.classList.toggle("hidden") === false;
+    btn.setAttribute("aria-expanded", String(open));
+    if (label) label.textContent = open ? "Close" : "Open";
+  });
+})();
+
+(function initEventForm() {
+  const toggle = $("newEventToggle");
+  const form = $("eventForm");
+  if (!toggle || !form) return;
+  toggle.addEventListener("click", () => {
+    const open = form.classList.toggle("hidden") === false;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "Close form" : "New event";
+    if (open) $("eventTitle").focus();
+  });
+  $("eventCancelBtn").addEventListener("click", resetEventForm);
+})();
+
+$("eventImage").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  const msg = $("eventMsg");
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+    showMsg(msg, "Choose an image file (JPG or PNG).", "error");
+    e.target.value = "";
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    showMsg(msg, "The image is too big. Use an image below 8 MB.", "error");
+    e.target.value = "";
+    return;
+  }
+  showMsg(msg, "Preparing picture...", "info");
+  try {
+    let dataUrl = await compressPicture(file, 900, 0.75);
+    if (dataUrl.length > 500000) dataUrl = await compressPicture(file, 640, 0.68);
+    if (dataUrl.length > 500000) dataUrl = await compressPicture(file, 480, 0.6);
+    if (dataUrl.length > 500000) {
+      showMsg(msg, "The picture is too big. Choose a smaller one.", "error");
+      e.target.value = "";
+      return;
+    }
+    newEventImage = dataUrl;
+    $("eventImagePreviewImg").src = dataUrl;
+    $("eventImagePreview").classList.remove("hidden");
+    showMsg(msg, "", "");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not read the picture. Try again.", "error");
+    e.target.value = "";
+  }
+});
+
+$("eventImageRemove").addEventListener("click", () => {
+  newEventImage = "";
+  $("eventImage").value = "";
+  $("eventImagePreviewImg").removeAttribute("src");
+  $("eventImagePreview").classList.add("hidden");
+});
+
+$("eventForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser || !canManageRoles) return;
+  const title = $("eventTitle").value.trim();
+  const game = $("eventGame").value.trim();
+  const dateVal = $("eventDate").value;
+  const slots = parseInt($("eventSlots").value, 10);
+  const info = $("eventInfo").value.trim();
+  const msg = $("eventMsg");
+  const btn = $("eventSaveBtn");
+
+  if (title.length < 2 || title.length > 80) return showMsg(msg, "The title needs 2 to 80 characters.", "error");
+  if (!game || game.length > 40) return showMsg(msg, "Write the game name.", "error");
+  const when = dateVal ? new Date(dateVal) : null;
+  if (!when || isNaN(when.getTime())) return showMsg(msg, "Choose the date and time.", "error");
+  if (!Number.isInteger(slots) || slots < 1 || slots > 500) return showMsg(msg, "Slots must be a number from 1 to 500.", "error");
+  if (info.length > 1000) return showMsg(msg, "Info is too long.", "error");
+  if (newEventImage.length > 500000) return showMsg(msg, "The picture is too big. Choose a smaller one.", "error");
+
+  btn.disabled = true;
+  showMsg(msg, "Publishing...", "info");
+  try {
+    await addDoc(collection(db, "events"), {
+      title,
+      game,
+      date: when,
+      slots,
+      info,
+      image: newEventImage,
+      authorId: currentUser.uid,
+      authorName: profile.displayName || currentUser.email,
+      createdAt: serverTimestamp()
+    });
+    resetEventForm();
+    showMsg(msg, "", "");
+    toast("Event published.");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not publish the event. Try again.", "error");
   } finally {
     btn.disabled = false;
   }
