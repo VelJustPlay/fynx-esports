@@ -1,0 +1,43 @@
+{
+  "name": "fynx-esports-desktop",
+  "productName": "FYNX Esports",
+  "version": "1.0.0",
+  "description": "FYNX Esports desktop app for Windows",
+  "author": "FYNX Esports",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable"
+  },
+  "trustedDependencies": [
+    "electron"
+  ],
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.fynx.esports",
+    "productName": "FYNX Esports",
+    "copyright": "FYNX Esports",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "FYNX-Esports-${version}.exe"
+    }
+  }
+}
