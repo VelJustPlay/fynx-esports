@@ -10,6 +10,7 @@ import {
 import {
   doc, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { allocateMemberNo } from "./pass.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,11 +37,6 @@ const ERROR_TEXT = {
   "auth/too-many-requests": "Too many tries. Wait a minute and try again.",
   "auth/network-request-failed": "Network error. Check your connection and try again."
 };
-
-// 8 hexadecimal digits, e.g. "0000000A". This is the member pass number.
-function formatMemberNo(n) {
-  return n.toString(16).toUpperCase().padStart(8, "0");
-}
 
 function setMessage(text, kind = "") {
   formMsg.textContent = text;
@@ -96,20 +92,14 @@ if (!isConfigured) {
   });
 }
 
-// New member: take the next member pass number, save the profile and claim Owner if free.
+// New member: take the next free member pass number, save the profile and claim Owner if free.
 async function createProfile(uid, name, email) {
   await runTransaction(db, async (tx) => {
-    const counterRef = doc(db, "meta", "counter");
     const ownerRef = doc(db, "meta", "owner");
-    const counterSnap = await tx.get(counterRef);
     const ownerSnap = await tx.get(ownerRef);
 
-    const next = (counterSnap.exists() ? counterSnap.data().last : 0) + 1;
-    const memberNo = formatMemberNo(next);
-
-    // The counter only goes up. The pass document is never deleted, so a number is never used twice.
-    tx.set(counterRef, { last: next });
-    tx.set(doc(db, "passes", memberNo), { uid, createdAt: serverTimestamp() });
+    // Reads first, then writes. The counter only goes up and a pass document is never deleted.
+    const memberNo = await allocateMemberNo(tx, uid);
 
     let role = "member";
     if (!ownerSnap.exists()) {

@@ -90,9 +90,10 @@ service cloud.firestore {
             || (resource.data.role != 'owner'
                 && request.resource.data.role == 'owner'
                 && ownerClaimedByMe()))
-        && ((('memberNo' in resource.data) && request.resource.data.memberNo == resource.data.memberNo)
-            || (!('memberNo' in resource.data)
-                && (!('memberNo' in request.resource.data) || passOwnedByMe(request.resource.data.memberNo))));
+        // The pass number can stay the same, or move to a new pass document owned by this account.
+        && ((('memberNo' in resource.data) && request.resource.data.get('memberNo', '') == resource.data.memberNo)
+            || (('memberNo' in request.resource.data) && passOwnedByMe(request.resource.data.memberNo))
+            || (!('memberNo' in resource.data) && !('memberNo' in request.resource.data)));
 
       // 2) Owner and Admin give roles to other members.
       //    Admin cannot touch Owner or Admin accounts, and nobody can give the Owner role.
@@ -118,15 +119,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Counter for new member pass numbers. Only goes up by one.
+    // Counter for new member pass numbers. It only goes up.
+    // It can skip a few numbers that already have a pass document.
     match /meta/counter {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['last'])
-        && request.resource.data.last == 1;
+        && request.resource.data.last is int
+        && request.resource.data.last >= 1
+        && request.resource.data.last <= 1000;
       allow update: if signedIn()
         && request.resource.data.keys().hasOnly(['last'])
-        && request.resource.data.last == resource.data.last + 1;
+        && request.resource.data.last is int
+        && request.resource.data.last > resource.data.last
+        && request.resource.data.last <= resource.data.last + 1000;
       allow delete: if false;
     }
 

@@ -10,7 +10,7 @@ A static website for the FYNX Esports team.
 
 - Home page with hero, about and ticket callout. It makes no claims about results, response times or team promises.
 - Log in and register with email and password.
-- **Member pass:** every account gets an 8-digit hex number, counted in order: `0x00000001`, `0x00000002`, and so on. A deleted account keeps its number, so a number is never given twice. The pass card shows the role name and a colour for each role.
+- **Member pass:** every account gets an 8-digit hex number, counted in order: `0x00000001`, `0x00000002`, and so on. The number is picked inside a transaction by `js/pass.js`, skips any number that already has a pass document, and is saved in `passes`. A deleted account keeps its number, so a number is never given twice. When the dashboard opens, it checks that the number is saved under the account. A missing or wrong number is replaced with a new free number automatically. The pass card shows the role name and a colour for each role.
 - **Roles:** Owner, Admin, Moderator, VIP+, VIP and Member.
   - Owner: sees all tickets, changes ticket status, gives any role. Only one Owner exists. The first account that opens the dashboard becomes Owner. The Owner account cannot delete itself in the site.
   - Admin: sees all tickets, changes ticket status, gives Moderator, VIP+, VIP or Member. Cannot change Owner or Admin accounts.
@@ -44,7 +44,7 @@ The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/fa
 5. Open **Build > Firestore Database**, click **Create database**, and pick a location.
 6. Open the **Rules** tab, paste all of `firestore.rules`, and click **Publish**.
 
-**Important:** if you already published older rules, publish the new `firestore.rules` again. Profile photos, member passes, roles and account delete need the new rules.
+**Important:** if you already published older rules, publish the new `firestore.rules` again. Profile photos, member passes, roles and account delete need the new rules. Without the new rules, new accounts cannot get a member pass.
 
 No Cloud Storage is needed. Photos go to Firestore as small text images, so the free Spark plan is enough.
 

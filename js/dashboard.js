@@ -8,6 +8,7 @@ import {
   collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
   query, where, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { allocateMemberNo } from "./pass.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,7 +17,7 @@ let isStaff = false;
 let canManageRoles = false;
 let tickets = [];
 let activeId = null;
-let profile = { displayName: "", email: "", avatar: "", memberNo: "00000000", role: "member", createdAt: null };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null };
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
 
@@ -33,11 +34,6 @@ const ROLE_CLASSES = ["role-owner", "role-admin", "role-moderator", "role-vip-pl
 
 function roleInfo(role) {
   return ROLE_INFO[role] || ROLE_INFO.member;
-}
-
-// 8 hexadecimal digits, e.g. "0000000A".
-function formatMemberNo(n) {
-  return n.toString(16).toUpperCase().padStart(8, "0");
 }
 
 /* ---------- Helpers ---------- */
@@ -115,7 +111,7 @@ if (!isConfigured) {
         displayName: user.displayName || user.email,
         email: user.email,
         avatar: "",
-        memberNo: "00000000",
+        memberNo: "",
         role: "member",
         createdAt: null
       };
@@ -138,14 +134,14 @@ async function loadProfile() {
   const user = currentUser;
   const ref = doc(db, "users", user.uid);
   const ownerRef = doc(db, "meta", "owner");
-  const counterRef = doc(db, "meta", "counter");
 
   // Finish setup for accounts that have no profile or no member pass yet.
+  // A member pass is kept only when the number is saved under this account in "passes".
+  // A missing number, or a number that belongs to another account, is replaced with a new free number.
   // The same transaction also claims Owner for the first account when it is free.
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const ownerSnap = await tx.get(ownerRef);
-    const counterSnap = await tx.get(counterRef);
     const existing = snap.exists() ? snap.data() : null;
     const name = (existing && existing.displayName) || user.displayName || (user.email || "").split("@")[0];
 
@@ -154,12 +150,17 @@ async function loadProfile() {
 
     if (existing && !existing.displayName) updates.displayName = name;
 
-    // Give a member pass once. Numbers only go up and are never reused.
-    if (!existing || !existing.memberNo) {
-      const next = (counterSnap.exists() ? counterSnap.data().last : 0) + 1;
-      const memberNo = formatMemberNo(next);
-      tx.set(counterRef, { last: next });
-      tx.set(doc(db, "passes", memberNo), { uid: user.uid, createdAt: serverTimestamp() });
+    // Check that the current pass number really belongs to this account.
+    let passIsMine = false;
+    if (existing && typeof existing.memberNo === "string" && /^[0-9A-F]{8}$/.test(existing.memberNo)) {
+      const passSnap = await tx.get(doc(db, "passes", existing.memberNo));
+      passIsMine = passSnap.exists() && passSnap.data().uid === user.uid;
+    }
+
+    // No pass yet, or a number that is not saved for this account: take the next free number.
+    // allocateMemberNo also reserves the number and moves the counter up.
+    if (!passIsMine) {
+      const memberNo = await allocateMemberNo(tx, user.uid);
       if (!existing) fresh.memberNo = memberNo;
       else updates.memberNo = memberNo;
     }
@@ -184,7 +185,7 @@ async function loadProfile() {
     displayName: data.displayName || user.displayName || user.email,
     email: user.email,
     avatar: data.avatar || "",
-    memberNo: data.memberNo || "00000000",
+    memberNo: data.memberNo || "",
     role: data.role || "member",
     createdAt: data.createdAt || null
   };
@@ -218,7 +219,7 @@ function renderPass() {
   card.classList.remove(...ROLE_CLASSES);
   card.classList.add(info.cls);
   $("passLabel").textContent = info.label;
-  $("passHex").textContent = profile.memberNo;
+  $("passHex").textContent = profile.memberNo || "--------";
   $("passName").textContent = String(profile.displayName || "MEMBER").toUpperCase();
   const ms = tsMillis(profile.createdAt);
   $("passSince").textContent = ms
