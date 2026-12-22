@@ -29,11 +29,14 @@
   <main class="dash">
     <div class="container">
       <div class="dash-head">
-        <div>
-          <h1>Support tickets</h1>
-          <p id="whoami">Loading your account...</p>
+        <div class="dash-user">
+          <div class="avatar" id="headAvatar" aria-hidden="true">F</div>
+          <div>
+            <h1>My account</h1>
+            <p id="whoami">Loading your account...</p>
+          </div>
         </div>
-        <div>
+        <div class="head-actions">
           <span class="badge badge-admin hidden" id="adminBadge">Staff</span>
           <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Log out</button>
         </div>
@@ -44,9 +47,47 @@
       </div>
 
       <div class="dash-grid" id="dashGrid">
-        <!-- Left: new ticket + list -->
-        <div>
-          <div class="panel" style="margin-bottom: 22px;">
+        <div class="dash-col">
+          <!-- Member pass -->
+          <div class="rise pass-wrap">
+            <div class="pass" id="passCard">
+              <div class="pass-top">
+                <span class="pass-label">Member Pass</span>
+                <span class="pass-chip">FYNX</span>
+              </div>
+              <div class="pass-hex"><span class="hex-prefix">0x</span><span id="passHex">00000000</span></div>
+              <div class="pass-foot">
+                <strong id="passName">MEMBER</strong>
+                <span id="passSince"></span>
+              </div>
+              <img src="assets/logo.png" alt="" class="pass-watermark" onerror="this.remove()">
+            </div>
+          </div>
+
+          <!-- Profile -->
+          <div class="panel rise">
+            <h2>Profile</h2>
+            <div class="profile-row">
+              <div class="avatar avatar-lg" id="profileAvatar" aria-hidden="true">F</div>
+              <div class="profile-actions">
+                <div class="profile-buttons">
+                  <label class="btn btn-ghost btn-sm" for="avatarInput">Upload photo</label>
+                  <input type="file" id="avatarInput" accept="image/*" class="hidden">
+                  <button class="btn btn-ghost btn-sm hidden" id="removeAvatarBtn" type="button">Remove</button>
+                </div>
+                <p class="hint">JPG or PNG, up to 8 MB. The photo is cropped to a square.</p>
+              </div>
+            </div>
+            <div class="field">
+              <label for="displayName">Display name</label>
+              <input id="displayName" type="text" maxlength="32" autocomplete="nickname">
+            </div>
+            <p class="form-msg" id="profileMsg" role="alert"></p>
+            <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save name</button>
+          </div>
+
+          <!-- New ticket -->
+          <div class="panel rise">
             <h2>New ticket</h2>
             <form id="newTicketForm" novalidate>
               <div class="field">
@@ -72,16 +113,24 @@
             </form>
           </div>
 
-          <div class="panel">
+          <!-- Ticket list -->
+          <div class="panel rise">
             <h2>Your tickets</h2>
             <div class="ticket-list" id="ticketList">
               <p class="empty">Loading...</p>
             </div>
           </div>
+
+          <!-- Danger zone -->
+          <div class="panel danger-zone rise">
+            <h2>Danger zone</h2>
+            <p class="empty">Delete your account, your tickets and your replies now. There is no waiting time. This cannot be undone.</p>
+            <button class="btn btn-danger" id="openDeleteBtn" type="button">Delete account</button>
+          </div>
         </div>
 
-        <!-- Right: thread -->
-        <div class="panel" id="threadPanel">
+        <!-- Thread -->
+        <div class="panel thread-panel rise" id="threadPanel">
           <p class="empty" id="threadEmpty">Select a ticket to read the replies.</p>
 
           <div class="hidden" id="thread">
@@ -114,6 +163,25 @@
       </div>
     </div>
   </main>
+
+  <!-- Delete account modal -->
+  <div class="modal-backdrop hidden" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+    <div class="modal">
+      <h2 id="deleteTitle">Delete account now?</h2>
+      <p>This deletes your FYNX account, your tickets and all replies <strong>right now</strong>. It cannot be undone.</p>
+      <form id="deleteForm" novalidate>
+        <div class="field">
+          <label for="deletePassword">Enter your password to confirm</label>
+          <input id="deletePassword" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="form-msg" id="deleteMsg" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost btn-sm" id="cancelDeleteBtn" type="button">Cancel</button>
+          <button class="btn btn-danger-solid btn-sm" id="confirmDeleteBtn" type="submit">Delete forever</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <footer class="site-footer">
     <div class="container footer-inner">

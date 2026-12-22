@@ -13,22 +13,42 @@ service cloud.firestore {
     }
 
     // Users: each member owns one profile document.
+    // Fields: displayName, email, role, memberNo (8 hex digits), avatar (small image data URL), createdAt.
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
 
       allow create: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt', 'memberNo', 'avatar'])
         && request.resource.data.role == 'member'
-        && request.resource.data.email == request.auth.token.email;
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 40
+        && request.resource.data.memberNo is string
+        && request.resource.data.memberNo.matches('^[0-9A-F]{8}$')
+        && (!('avatar' in request.resource.data)
+            || (request.resource.data.avatar is string && request.resource.data.avatar.size() < 200000));
 
-      // A member can change the display name, but not the role.
+      // A member can change the display name, the avatar and add a member pass once.
+      // The role, email and creation time cannot change.
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.role == resource.data.role
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName']);
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 40
+        && request.resource.data.get('avatar', '') is string
+        && request.resource.data.get('avatar', '').size() < 200000
+        && request.resource.data.get('memberNo', '00000000') is string
+        && request.resource.data.get('memberNo', '00000000').matches('^[0-9A-F]{8}$')
+        && (!('memberNo' in resource.data) || request.resource.data.memberNo == resource.data.memberNo);
 
-      allow delete: if false;
+      // Instant account deletion: a member can delete the own profile at any time.
+      allow delete: if signedIn() && request.auth.uid == userId;
     }
 
     // Tickets: members see and open their own tickets. Staff see all tickets.
@@ -37,16 +57,25 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/tickets/$(ticketId)).data;
       }
 
+      function ticketFields() {
+        return request.resource.data.keys().hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
+      }
+
       allow read: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
 
       allow create: if signedIn()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.status == 'open'
-        && request.resource.data.keys().hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
+        && ticketFields();
 
-      allow update: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow update: if signedIn()
+        && (resource.data.authorId == request.auth.uid || isAdmin())
+        && request.resource.data.authorId == resource.data.authorId
+        && ticketFields();
 
-      allow delete: if isAdmin();
+      // Staff can delete any ticket. A member can delete the own tickets (used on account delete).
+      allow delete: if signedIn()
+        && (resource.data.authorId == request.auth.uid || isAdmin());
 
       // Replies: the ticket owner and staff can read and write replies.
       match /replies/{replyId} {
@@ -57,7 +86,11 @@ service cloud.firestore {
           && (ticketData().authorId == request.auth.uid || isAdmin())
           && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'isStaff', 'createdAt']);
 
-        allow update, delete: if false;
+        // Staff, the ticket owner and the reply author can delete a reply.
+        allow delete: if signedIn()
+          && (isAdmin() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
+
+        allow update: if false;
       }
     }
   }

@@ -47,21 +47,21 @@
     <!-- About -->
     <section class="block" id="about">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="eyebrow">About the team</span>
           <h2>Built to compete</h2>
           <p>We are a new team with a clear goal: grow together and win. We practise with focus, review every match and support each other.</p>
         </div>
         <div class="stats">
-          <div class="stat">
+          <div class="stat" data-reveal data-reveal-delay="0">
             <strong>5</strong>
             <span>Players on the starting roster</span>
           </div>
-          <div class="stat">
+          <div class="stat" data-reveal data-reveal-delay="90">
             <strong>24/7</strong>
             <span>Support tickets from the team and fans</span>
           </div>
-          <div class="stat">
+          <div class="stat" data-reveal data-reveal-delay="180">
             <strong>#1</strong>
             <span>Goal: the top of the table</span>
           </div>
@@ -72,34 +72,34 @@
     <!-- Roster -->
     <section class="block" id="roster">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="eyebrow">Starting five</span>
           <h2>The roster</h2>
           <p>EDITED: replace the player names, roles and game with your real roster in <code>index.html</code>.</p>
         </div>
         <div class="roster">
           <!-- FYNX ROSTER: edit these cards with your real players -->
-          <article class="player">
+          <article class="player" data-reveal data-reveal-delay="0">
             <span class="tag">Duelist · Entry</span>
             <h3>VYPER</h3>
             <p>First in, first to strike.</p>
           </article>
-          <article class="player">
+          <article class="player" data-reveal data-reveal-delay="70">
             <span class="tag">Controller · Support</span>
             <h3>NOVA</h3>
             <p>Controls the map and the pace.</p>
           </article>
-          <article class="player">
+          <article class="player" data-reveal data-reveal-delay="140">
             <span class="tag">Initiator · Scout</span>
             <h3>RIFT</h3>
             <p>Finds the opening for the team.</p>
           </article>
-          <article class="player">
+          <article class="player" data-reveal data-reveal-delay="210">
             <span class="tag">Sentinel · Anchor</span>
             <h3>ONYX</h3>
             <p>Holds the line and locks it down.</p>
           </article>
-          <article class="player">
+          <article class="player" data-reveal data-reveal-delay="280">
             <span class="tag">Flex · Substitute</span>
             <h3>BLITZ</h3>
             <p>Fills any role the team needs.</p>
@@ -111,10 +111,10 @@
     <!-- Tickets -->
     <section class="block" id="tickets">
       <div class="container">
-        <div class="callout">
+        <div class="callout" data-reveal>
           <div>
             <h2>Questions? Open a ticket.</h2>
-            <p>Create a free FYNX account to open a support ticket. Our staff reply in the same thread, so you can follow every answer.</p>
+            <p>Create a free FYNX account to open a support ticket, get your own hex member pass and add a profile photo. Our staff reply in the same thread, so you can follow every answer.</p>
           </div>
           <div class="hero-actions">
             <a class="btn btn-primary" href="login.html#register">Create account</a>
@@ -149,6 +149,33 @@
         }
       });
     }
+
+    // Show a small toast after an account is deleted.
+    if (new URLSearchParams(location.search).has("deleted")) {
+      const toast = document.createElement("div");
+      toast.className = "toast";
+      toast.textContent = "Your FYNX account was deleted.";
+      document.body.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add("out");
+        setTimeout(() => toast.remove(), 320);
+      }, 3200);
+    }
+  </script>
+  <script>
+    // Reveal sections and cards when they scroll into view.
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const node = entry.target;
+        const delay = Number(node.dataset.revealDelay || 0);
+        node.style.transitionDelay = delay + "ms";
+        node.classList.add("in");
+        setTimeout(() => { node.style.transitionDelay = ""; }, 800 + delay);
+        io.unobserve(node);
+      }
+    }, { threshold: 0.12, rootMargin: "0px 0px -30px 0px" });
+    document.querySelectorAll("[data-reveal]").forEach((node) => io.observe(node));
   </script>
 </body>
 </html>

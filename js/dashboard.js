@@ -1,8 +1,11 @@
-// Tickets dashboard: users create tickets and reply; staff see all tickets.
+// Account dashboard: member pass, profile photo, tickets, replies, account delete.
 import { auth, db, isConfigured } from "./firebase.js";
-import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, addDoc, updateDoc,
+  onAuthStateChanged, signOut, updateProfile, deleteUser,
+  EmailAuthProvider, reauthenticateWithCredential
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {
+  collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, setDoc,
   query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
@@ -12,6 +15,7 @@ let currentUser = null;
 let isStaff = false;
 let tickets = [];
 let activeId = null;
+let profile = { displayName: "", email: "", avatar: "", memberNo: "00000000", role: "member", createdAt: null };
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
 
@@ -40,6 +44,41 @@ function el(tag, className, text) {
   return node;
 }
 
+function toast(text) {
+  document.querySelectorAll(".toast").forEach((n) => n.remove());
+  const t = el("div", "toast", text);
+  document.body.appendChild(t);
+  setTimeout(() => {
+    t.classList.add("out");
+    setTimeout(() => t.remove(), 320);
+  }, 2600);
+}
+
+// 8 random hexadecimal digits, e.g. "A7F319C4". This is the member pass.
+function makeMemberNo() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+function initials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "F";
+  return parts.slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
+
+function renderAvatar(node, avatar, name) {
+  node.innerHTML = "";
+  if (avatar) {
+    const img = document.createElement("img");
+    img.src = avatar;
+    img.alt = "";
+    node.appendChild(img);
+  } else {
+    node.textContent = initials(name);
+  }
+}
+
 /* ---------- Auth gate ---------- */
 if (!isConfigured) {
   $("configNotice").classList.remove("hidden");
@@ -51,21 +90,80 @@ if (!isConfigured) {
       return;
     }
     currentUser = user;
-    $("whoami").textContent = `Signed in as ${user.displayName || user.email} (${user.email})`;
 
-    // Staff check: users/{uid}.role === "admin"
     try {
-      const snap = await getDoc(doc(db, "users", user.uid));
-      isStaff = snap.exists() && snap.data().role === "admin";
+      await loadProfile();
     } catch (err) {
-      console.error("Role check failed:", err);
-      isStaff = false;
+      console.error("Profile load failed:", err);
+      profile = {
+        displayName: user.displayName || user.email,
+        email: user.email,
+        avatar: "",
+        memberNo: "00000000",
+        role: "member",
+        createdAt: null
+      };
+      showMsg($("profileMsg"), "Could not load your profile. Check that the latest firestore.rules are published.", "error");
     }
+
+    isStaff = profile.role === "admin";
     $("adminBadge").classList.toggle("hidden", !isStaff);
     $("staffControls").classList.toggle("hidden", !isStaff);
 
+    renderHeader();
+    renderPass();
+    renderProfile();
     await loadTickets();
   });
+}
+
+async function loadProfile() {
+  const user = currentUser;
+  const ref = doc(db, "users", user.uid);
+  const snap = await getDoc(ref);
+  let data = snap.exists() ? snap.data() : null;
+  const name = (data && data.displayName) || user.displayName || (user.email || "").split("@")[0];
+
+  if (!data) {
+    // Profile document is missing (for example, an account made in the console). Make it now.
+    const memberNo = makeMemberNo();
+    const fresh = { displayName: name, email: user.email, role: "member", memberNo, createdAt: serverTimestamp() };
+    await setDoc(ref, fresh);
+    data = { displayName: name, role: "member", memberNo, avatar: "" };
+  } else if (!data.memberNo) {
+    const memberNo = makeMemberNo();
+    await updateDoc(ref, { memberNo });
+    data.memberNo = memberNo;
+  }
+
+  profile = {
+    displayName: name,
+    email: user.email,
+    avatar: data.avatar || "",
+    memberNo: data.memberNo,
+    role: data.role || "member",
+    createdAt: data.createdAt || null
+  };
+}
+
+function renderHeader() {
+  $("whoami").textContent = `${profile.displayName} · ${profile.email}`;
+  renderAvatar($("headAvatar"), profile.avatar, profile.displayName);
+}
+
+function renderPass() {
+  $("passHex").textContent = profile.memberNo;
+  $("passName").textContent = String(profile.displayName || "MEMBER").toUpperCase();
+  const ms = tsMillis(profile.createdAt);
+  $("passSince").textContent = ms
+    ? "Member since " + new Date(ms).toLocaleDateString([], { month: "short", year: "numeric" })
+    : "";
+}
+
+function renderProfile() {
+  $("displayName").value = profile.displayName;
+  renderAvatar($("profileAvatar"), profile.avatar, profile.displayName);
+  $("removeAvatarBtn").classList.toggle("hidden", !profile.avatar);
 }
 
 async function logout() {
@@ -77,6 +175,209 @@ $("logoutBtn").addEventListener("click", logout);
 $("logoutLink").addEventListener("click", (e) => {
   e.preventDefault();
   logout();
+});
+
+/* ---------- Profile photo ---------- */
+// Shrink the photo to a small square JPEG so it fits in the free Firestore tier.
+function resizeImage(file, size) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const side = Math.min(img.width, img.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read the image."));
+    };
+    img.src = url;
+  });
+}
+
+$("avatarInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file || !currentUser) return;
+  const msg = $("profileMsg");
+
+  if (!file.type.startsWith("image/")) {
+    showMsg(msg, "Choose an image file (JPG or PNG).", "error");
+    e.target.value = "";
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    showMsg(msg, "The image is too big. Use an image below 8 MB.", "error");
+    e.target.value = "";
+    return;
+  }
+
+  try {
+    showMsg(msg, "Saving photo...", "info");
+    const dataUrl = await resizeImage(file, 256);
+    await updateDoc(doc(db, "users", currentUser.uid), { avatar: dataUrl });
+    profile.avatar = dataUrl;
+    renderHeader();
+    renderProfile();
+    showMsg(msg, "Photo updated.", "ok");
+    toast("Profile photo updated.");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not save the photo. Try again.", "error");
+  }
+  e.target.value = "";
+});
+
+$("removeAvatarBtn").addEventListener("click", async () => {
+  if (!currentUser || !profile.avatar) return;
+  const msg = $("profileMsg");
+  try {
+    await updateDoc(doc(db, "users", currentUser.uid), { avatar: "" });
+    profile.avatar = "";
+    renderHeader();
+    renderProfile();
+    showMsg(msg, "Photo removed.", "ok");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not remove the photo. Try again.", "error");
+  }
+});
+
+$("saveProfileBtn").addEventListener("click", async () => {
+  if (!currentUser) return;
+  const msg = $("profileMsg");
+  const name = $("displayName").value.trim();
+
+  if (name.length < 2 || name.length > 32) {
+    showMsg(msg, "The display name must have 2 to 32 characters.", "error");
+    return;
+  }
+
+  $("saveProfileBtn").disabled = true;
+  try {
+    await updateProfile(currentUser, { displayName: name });
+    await updateDoc(doc(db, "users", currentUser.uid), { displayName: name });
+    profile.displayName = name;
+    renderHeader();
+    renderPass();
+    renderProfile();
+    showMsg(msg, "Name saved.", "ok");
+    toast("Display name saved.");
+    await loadTickets();
+    if (activeId) await openTicket(activeId);
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not save the name. Try again.", "error");
+  } finally {
+    $("saveProfileBtn").disabled = false;
+  }
+});
+
+/* ---------- Member pass tilt ---------- */
+(function initPassTilt() {
+  const pass = $("passCard");
+  if (!pass) return;
+  pass.addEventListener("mousemove", (e) => {
+    const r = pass.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    pass.style.transform = `perspective(700px) rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg)`;
+  });
+  pass.addEventListener("mouseleave", () => {
+    pass.style.transform = "";
+  });
+})();
+
+/* ---------- Delete account (instant) ---------- */
+function openDeleteModal() {
+  $("deletePassword").value = "";
+  showMsg($("deleteMsg"), "");
+  $("confirmDeleteBtn").disabled = false;
+  $("deleteModal").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  setTimeout(() => $("deletePassword").focus(), 60);
+}
+
+function closeDeleteModal() {
+  $("deleteModal").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+$("openDeleteBtn").addEventListener("click", openDeleteModal);
+$("cancelDeleteBtn").addEventListener("click", closeDeleteModal);
+$("deleteModal").addEventListener("click", (e) => {
+  if (e.target === $("deleteModal")) closeDeleteModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("deleteModal").classList.contains("hidden")) closeDeleteModal();
+});
+
+async function deleteAccount(password) {
+  const uid = currentUser.uid;
+
+  // 1. Confirm the password (Firebase asks for a fresh login before delete).
+  const cred = EmailAuthProvider.credential(currentUser.email, password);
+  await reauthenticateWithCredential(currentUser, cred);
+
+  // 2. Delete all own tickets and all replies under them.
+  const tSnap = await getDocs(query(collection(db, "tickets"), where("authorId", "==", uid)));
+  for (const t of tSnap.docs) {
+    const rSnap = await getDocs(collection(db, "tickets", t.id, "replies"));
+    for (const r of rSnap.docs) await deleteDoc(r.ref);
+    await deleteDoc(t.ref);
+  }
+
+  // 3. Delete the profile and the login account.
+  await deleteDoc(doc(db, "users", uid));
+  await deleteUser(currentUser);
+}
+
+$("deleteForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser) return;
+
+  const password = $("deletePassword").value;
+  const msg = $("deleteMsg");
+  const btn = $("confirmDeleteBtn");
+
+  if (!password) {
+    showMsg(msg, "Enter your password.", "error");
+    return;
+  }
+
+  btn.disabled = true;
+  showMsg(msg, "Deleting your account...", "info");
+
+  try {
+    await deleteAccount(password);
+    location.href = "index.html?deleted=1";
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    const code = err && err.code;
+    if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+      showMsg(msg, "Wrong password. Your account was not deleted.", "error");
+    } else if (code === "auth/too-many-requests") {
+      showMsg(msg, "Too many tries. Wait a minute and try again.", "error");
+    } else if (code === "auth/requires-recent-login") {
+      showMsg(msg, "Log out and log in again, then try once more.", "error");
+    } else if (code === "permission-denied") {
+      showMsg(msg, "Firestore blocked the delete. Publish the latest firestore.rules.", "error");
+    } else {
+      showMsg(msg, "Could not delete the account. Try again.", "error");
+    }
+  }
 });
 
 /* ---------- Tickets ---------- */
@@ -145,7 +446,7 @@ $("newTicketForm").addEventListener("submit", async (e) => {
       category,
       status: "open",
       authorId: currentUser.uid,
-      authorName: currentUser.displayName || currentUser.email,
+      authorName: profile.displayName || currentUser.email,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
@@ -153,7 +454,7 @@ $("newTicketForm").addEventListener("submit", async (e) => {
     // The first message is the first reply in the thread.
     await addDoc(collection(db, "tickets", ticketRef.id, "replies"), {
       authorId: currentUser.uid,
-      authorName: currentUser.displayName || currentUser.email,
+      authorName: profile.displayName || currentUser.email,
       body,
       isStaff: false,
       createdAt: serverTimestamp()
@@ -234,7 +535,7 @@ $("replyForm").addEventListener("submit", async (e) => {
   try {
     await addDoc(collection(db, "tickets", activeId, "replies"), {
       authorId: currentUser.uid,
-      authorName: currentUser.displayName || currentUser.email,
+      authorName: profile.displayName || currentUser.email,
       body,
       isStaff,
       createdAt: serverTimestamp()

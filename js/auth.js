@@ -6,7 +6,7 @@ import {
   updateProfile,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,6 +33,13 @@ const ERROR_TEXT = {
   "auth/network-request-failed": "Network error. Check your connection and try again."
 };
 
+// 8 random hexadecimal digits, e.g. "A7F319C4". This is the member pass.
+function makeMemberNo() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
 function setMessage(text, kind = "") {
   formMsg.textContent = text;
   formMsg.className = "form-msg" + (kind ? " " + kind : "");
@@ -49,7 +56,7 @@ function setMode(next) {
   formTitle.textContent = isLogin ? "Welcome back" : "Join FYNX";
   formSub.textContent = isLogin
     ? "Log in to open and follow your tickets."
-    : "Create a free account to open support tickets.";
+    : "Create a free account to open tickets and get your member pass.";
   submitBtn.textContent = isLogin ? "Log in" : "Create account";
   $("password").autocomplete = isLogin ? "current-password" : "new-password";
 
@@ -60,6 +67,11 @@ function setMode(next) {
     e.preventDefault();
     setMode(isLogin ? "register" : "login");
   });
+
+  // Small swap animation on the form.
+  form.classList.remove("swap");
+  void form.offsetWidth;
+  form.classList.add("swap");
 
   setMessage("");
 }
@@ -119,6 +131,7 @@ form.addEventListener("submit", async (e) => {
         displayName: name,
         email: email,
         role: "member",
+        memberNo: makeMemberNo(),
         createdAt: serverTimestamp()
       });
 

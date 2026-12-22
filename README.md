@@ -3,22 +3,32 @@
 A static website for the FYNX Esports team.
 
 - **Firebase Authentication** for login and registration (email + password).
-- **Cloud Firestore** for users, tickets and replies.
-- Hosted on **GitHub Pages**. Free tier works for all of it.
+- **Cloud Firestore** for users, tickets, replies, profile photos and member passes.
+- Hosted on **GitHub Pages**. Free tier works for all of it (no Blaze plan needed).
+
+## Features
+
+- Home page with hero, about, roster and ticket callout.
+- Log in and register with email and password.
+- **Member pass:** every account gets an 8-digit hexadecimal ID, for example `0xA7F319C4`, shown on a card in the dashboard.
+- **Profile photo:** upload a JPG or PNG. The site crops it to a square and saves a small compressed copy (256 x 256) in Firestore. No paid storage service is needed.
+- **Tickets and replies:** members open tickets and reply. Staff see all tickets and change the status.
+- **Instant account delete:** a member can delete the own account at any time. The account, profile, tickets and replies are removed at once. There is no waiting time. The user confirms with the password.
+- Animations: scroll reveal, hero entrance, moving glow, button shine, member pass tilt and shimmer, modal and toast motion. They turn off when the system asks for less motion.
 
 ## Pages
 
 | File | What it does |
 | --- | --- |
-| `index.html` | Home page: hero, about, roster, ticket callout |
+| `index.html` | Home page |
 | `login.html` | Log in and register (Firebase Auth) |
-| `dashboard.html` | Create tickets, read replies, reply. Staff see all tickets |
+| `dashboard.html` | Member pass, profile photo, tickets, replies, delete account |
 | `firestore.rules` | Security rules for Cloud Firestore |
+| `firebase-config.js` | Your Firebase web app config (paste it here) |
 
 ## 1. Logo
 
 The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/favicon.png` is the browser tab icon.
-The pages use the logo in the header and the hero. To change it, replace both files.
 
 ## 2. Set up Firebase (free Spark plan)
 
@@ -28,6 +38,10 @@ The pages use the logo in the header and the hero. To change it, replace both fi
 4. Open **Build > Authentication > Sign-in method** and enable **Email/Password**.
 5. Open **Build > Firestore Database**, click **Create database**, and pick a location.
 6. Open the **Rules** tab, paste all of `firestore.rules`, and click **Publish**.
+
+**Important:** if you already published older rules, publish the new `firestore.rules` again. Profile photos, member passes and account delete need the new rules.
+
+No Cloud Storage is needed. Photos go to Firestore as small text images, so the free Spark plan is enough.
 
 ## 3. Make a staff (admin) account
 
@@ -48,7 +62,7 @@ In Firebase, open **Authentication > Settings > Authorized domains** and add
 
 ## Data model
 
-- `users/{uid}`: `displayName`, `email`, `role` (`member` or `admin`), `createdAt`
+- `users/{uid}`: `displayName`, `email`, `role` (`member` or `admin`), `memberNo` (8 hex digits), `avatar` (small image text), `createdAt`
 - `tickets/{ticketId}`: `title`, `category`, `status` (`open`, `answered`, `closed`), `authorId`, `authorName`, `createdAt`, `updatedAt`
 - `tickets/{ticketId}/replies/{replyId}`: `authorId`, `authorName`, `body`, `isStaff`, `createdAt`
 
