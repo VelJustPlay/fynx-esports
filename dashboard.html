@@ -41,6 +41,23 @@
         </div>
       </div>
 
+      <!-- Manage members (Owner and Admin) -->
+      <div class="panel rise hidden members-panel" id="membersPanel">
+        <div class="members-head">
+          <div>
+            <h2>Manage members</h2>
+            <p class="hint" id="membersHint">Pick a role for a member. The change saves at once.</p>
+          </div>
+          <form class="member-search" id="memberSearchForm" role="search">
+            <input id="memberSearch" type="search" placeholder="Search code (0x...), name or email" autocomplete="off" aria-label="Search members">
+            <button class="btn btn-primary btn-sm" type="submit">Search</button>
+          </form>
+        </div>
+        <div class="member-list" id="memberList">
+          <p class="empty">Loading...</p>
+        </div>
+      </div>
+
       <div class="notice hidden" id="configNotice">
         This page is not available right now. Please try again later.
       </div>
@@ -83,19 +100,6 @@
             </div>
             <p class="form-msg" id="profileMsg" role="alert"></p>
             <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save name</button>
-          </div>
-
-          <!-- Manage members (Owner and Admin) -->
-          <div class="panel rise hidden" id="membersPanel">
-            <h2>Manage members</h2>
-            <p class="hint" id="membersHint" style="margin-bottom: 12px;">Pick a role for a member. The change saves at once.</p>
-            <form class="member-search" id="memberSearchForm" role="search">
-              <input id="memberSearch" type="search" placeholder="Member code (0x...), name or email" autocomplete="off" aria-label="Search members">
-              <button class="btn btn-primary btn-sm" type="submit">Search</button>
-            </form>
-            <div class="member-list" id="memberList">
-              <p class="empty">Loading...</p>
-            </div>
           </div>
 
           <!-- New ticket -->

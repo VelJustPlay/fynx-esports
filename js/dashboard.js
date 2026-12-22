@@ -330,40 +330,38 @@ function renderMembers() {
     const currentRole = ROLE_INFO[u.role] ? u.role : "member";
     const row = el("div", "member-row" + (u.id === currentUser.uid ? " self" : ""));
 
-    // Top line: avatar, name, email and the role badge.
-    const top = el("div", "member-top");
+    // Who: avatar, name and email.
+    const who = el("div", "member-who");
     const avatar = el("div", "avatar");
     renderAvatar(avatar, u.avatar || "", u.displayName || u.email || "?");
-    top.appendChild(avatar);
-
+    who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
     info.appendChild(el("span", "", u.email || "No email"));
-    top.appendChild(info);
-    top.appendChild(el("span", "badge badge-" + roleInfo(u.role).cls, roleInfo(u.role).badge));
-    row.appendChild(top);
+    who.appendChild(info);
+    // Role badge on the right side of the name line.
+    who.appendChild(el("span", "badge badge-" + roleInfo(u.role).cls, roleInfo(u.role).badge));
+    row.appendChild(who);
 
-    // Facts: member pass, last login, join date.
-    const meta = el("div", "member-meta");
-    const passItem = el("span");
-    passItem.appendChild(el("b", "", "Pass"));
-    passItem.appendChild(el("span", "member-code", "0x" + (u.memberNo || "--------")));
-    meta.appendChild(passItem);
+    // Pass code.
+    const passCell = el("div", "member-cell");
+    passCell.appendChild(el("span", "cell-label", "Pass"));
+    passCell.appendChild(el("span", "member-code", "0x" + (u.memberNo || "--------")));
+    row.appendChild(passCell);
 
+    // Last login.
     const lastMs = tsMillis(u.lastLoginAt);
-    const lastItem = el("span");
-    lastItem.appendChild(el("b", "", "Last login"));
-    lastItem.appendChild(document.createTextNode(lastMs ? formatDate(lastMs) : "Not seen yet"));
-    meta.appendChild(lastItem);
+    const lastCell = el("div", "member-cell");
+    lastCell.appendChild(el("span", "cell-label", "Last login"));
+    lastCell.appendChild(el("span", "", lastMs ? formatDate(lastMs) : "Not seen yet"));
+    row.appendChild(lastCell);
 
+    // Join date.
     const joinedMs = tsMillis(u.createdAt);
-    if (joinedMs) {
-      const joinedItem = el("span");
-      joinedItem.appendChild(el("b", "", "Joined"));
-      joinedItem.appendChild(document.createTextNode(formatDate(joinedMs)));
-      meta.appendChild(joinedItem);
-    }
-    row.appendChild(meta);
+    const joinedCell = el("div", "member-cell");
+    joinedCell.appendChild(el("span", "cell-label", "Joined"));
+    joinedCell.appendChild(el("span", "", joinedMs ? formatDate(joinedMs) : "—"));
+    row.appendChild(joinedCell);
 
     // Controls: role select, plus Remove for the Owner.
     const controls = el("div", "member-controls");
