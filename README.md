@@ -8,7 +8,7 @@ A static website for the FYNX Esports team.
 
 ## Features
 
-- Home page with hero, about and ticket callout. It makes no claims about results, response times or team promises.
+- The first page is the login page. After login, members go to the dashboard. The site makes no claims about results, response times or team promises.
 - Log in and register with email and password.
 - **Member pass:** every account gets an 8-digit hex number, counted in order: `0x00000001`, `0x00000002`, and so on. The number is picked inside a transaction by `js/pass.js`, skips any number that already has a pass document, and is saved in `passes`. A deleted account keeps its number, so a number is never given twice. When the dashboard opens, it checks that the number is saved under the account. A missing or wrong number is replaced with a new free number automatically. The pass card shows the role name and a colour for each role.
 - **Roles:** Owner, Admin, Moderator, VIP+, VIP and Member.
@@ -25,7 +25,7 @@ A static website for the FYNX Esports team.
 
 | File | What it does |
 | --- | --- |
-| `index.html` | Home page |
+| `index.html` | Login page (first page) |
 | `login.html` | Log in and register (Firebase Auth) |
 | `dashboard.html` | Member pass, profile photo, tickets, replies, delete account |
 | `firestore.rules` | Security rules for Cloud Firestore |

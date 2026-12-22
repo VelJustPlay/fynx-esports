@@ -3,107 +3,87 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FYNX Esports — Official Team Site</title>
-  <meta name="description" content="FYNX Esports is a competitive esports team. Open a support ticket to contact us.">
+  <title>FYNX Esports</title>
+  <meta name="description" content="Log in to FYNX Esports.">
   <link rel="icon" type="image/png" href="./assets/apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#10101a">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="FYNX">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="mobile-web-app-capable" content="yes">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/style.css?v=20261222k">
 </head>
-
 <body>
   <header class="site-header">
     <div class="container nav">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onload="this.nextElementSibling.classList.add('hidden')" onerror="this.classList.add('missing')">
+        <img src="./assets/logo.png" alt="FYNX logo" class="brand-logo" onload="this.nextElementSibling.classList.add('hidden')" onerror="this.classList.add('missing')">
         <span class="brand-name">FYNX<span>ESPORTS</span></span>
       </a>
-      <button class="nav-toggle" type="button" aria-label="Open menu" onclick="document.getElementById('navLinks').classList.toggle('open')">☰</button>
       <nav class="nav-links" id="navLinks">
-        <a href="#about">About</a>
-        <a href="#tickets">Tickets</a>
-        <a href="dashboard.html">Dashboard</a>
-        <a class="nav-cta" id="authLink" href="login.html">Log in</a>
+        <a href="dashboard.html">Tickets</a>
       </nav>
     </div>
   </header>
 
-  <main>
-    <!-- Hero -->
-    <section class="hero">
-      <div class="container hero-inner">
-        <img src="assets/logo.png" alt="FYNX Esports logo" class="hero-logo" onerror="this.classList.add('missing')">
-        <span class="eyebrow">Competitive Esports Team</span>
-        <h1>Play bold.<br><em>Play FYNX.</em></h1>
-        <p>FYNX Esports is a new competitive esports team. This site is the home of the team, with a ticket form to contact us.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="login.html#register">Join FYNX</a>
-          <a class="btn btn-ghost" href="#tickets">Contact us</a>
-        </div>
-      </div>
-    </section>
+  <main class="auth-wrap">
+    <div class="auth-card">
+      <h1 id="formTitle">Welcome back</h1>
+      <p class="sub" id="formSub">Log in to open and follow your tickets.</p>
 
-    <!-- About -->
-    <section class="block" id="about">
-      <div class="container">
-        <div class="section-head" data-reveal>
-          <span class="eyebrow">About the team</span>
-          <h2>Who we are</h2>
-          <p>FYNX Esports is a new competitive esports team. This site is the home of the team.</p>
-        </div>
+      <div class="notice hidden" id="configNotice">
+        Sign in is not available right now. Please try again later.
       </div>
-    </section>
 
-    <!-- Tickets -->
-    <section class="block" id="tickets">
-      <div class="container">
-        <div class="callout" data-reveal>
-          <div>
-            <h2>Want to contact us?</h2>
-            <p>Create a free FYNX account to open a support ticket, get your own hex member pass and add a profile photo. Replies show in the same thread.</p>
-          </div>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="login.html#register">Create account</a>
-            <a class="btn btn-ghost" href="dashboard.html">Go to tickets</a>
-          </div>
-        </div>
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="tabLogin" type="button" role="tab">Log in</button>
+        <button class="tab" id="tabRegister" type="button" role="tab">Register</button>
       </div>
-    </section>
+
+      <form id="authForm" novalidate>
+        <div class="field hidden" id="nameField">
+          <label for="name">Display name</label>
+          <input id="name" name="name" type="text" autocomplete="nickname" placeholder="Your name">
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 6 characters" required>
+        </div>
+        <p class="forgot-row" id="forgotRow"><a href="#" id="forgotLink">Forgot password?</a></p>
+        <div class="field hidden" id="agreeField">
+          <label class="check" for="agree">
+            <input type="checkbox" id="agree">
+            <span>I am 16 or older and I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> and the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+          </label>
+        </div>
+        <p class="form-msg" id="formMsg" role="alert"></p>
+        <button class="btn btn-primary w-full" id="submitBtn" type="submit">Log in</button>
+      </form>
+
+      <p class="auth-foot" id="switchText">
+        New to FYNX? <a href="#register" id="switchLink">Create an account</a>
+      </p>
+    </div>
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> FYNX Esports</span>
-      <span class="footer-links"><a href="dashboard.html">Tickets</a><a href="login.html">Log in</a><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
+      <span class="footer-links"><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
     </div>
   </footer>
 
+  <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
   <script>
-    document.getElementById("year").textContent = new Date().getFullYear();
-  </script>
-  <script type="module">
-    // Swap "Log in" to the dashboard when the user is signed in.
-    import { auth, isConfigured } from "./js/firebase.js";
-    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-
-    if (isConfigured) {
-      onAuthStateChanged(auth, (user) => {
-        const link = document.getElementById("authLink");
-        if (user) {
-          link.textContent = "My account";
-          link.href = "dashboard.html";
-        }
-      });
-    }
-
     // Show a small toast after an account is deleted.
     if (new URLSearchParams(location.search).has("deleted")) {
       const toast = document.createElement("div");
@@ -116,20 +96,6 @@
       }, 3200);
     }
   </script>
-  <script>
-    // Reveal sections and cards when they scroll into view.
-    const io = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const node = entry.target;
-        const delay = Number(node.dataset.revealDelay || 0);
-        node.style.transitionDelay = delay + "ms";
-        node.classList.add("in");
-        setTimeout(() => { node.style.transitionDelay = ""; }, 800 + delay);
-        io.unobserve(node);
-      }
-    }, { threshold: 0.12, rootMargin: "0px 0px -30px 0px" });
-    document.querySelectorAll("[data-reveal]").forEach((node) => io.observe(node));
-  </script>
+  <script type="module" src="./js/auth.js?v=20261222c"></script>
 </body>
 </html>
