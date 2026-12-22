@@ -109,7 +109,7 @@ service cloud.firestore {
         && canManageRoles()
         && !isSelf()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-        && request.resource.data.role in ['member', 'vip', 'vip+', 'moderator', 'admin']
+        && request.resource.data.role in ['member', 'team', 'vip', 'vip+', 'moderator', 'admin']
         && (isOwner()
             || (!(resource.data.role in ['owner', 'admin']) && !(request.resource.data.role in ['admin'])));
 

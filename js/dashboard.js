@@ -36,10 +36,11 @@ const ROLE_INFO = {
   moderator: { label: "Moderator Pass", badge: "Moderator", cls: "role-moderator" },
   "vip+": { label: "VIP+ Pass", badge: "VIP+", cls: "role-vip-plus" },
   vip: { label: "VIP Pass", badge: "VIP", cls: "role-vip" },
+  team: { label: "Team Pass", badge: "Team", cls: "role-team" },
   member: { label: "Member Pass", badge: "Member", cls: "role-member" }
 };
-const ROLE_OPTIONS = ["member", "vip", "vip+", "moderator", "admin"];
-const ROLE_CLASSES = ["role-owner", "role-admin", "role-moderator", "role-vip-plus", "role-vip", "role-member"];
+const ROLE_OPTIONS = ["member", "team", "vip", "vip+", "moderator", "admin"];
+const ROLE_CLASSES = ["role-owner", "role-admin", "role-moderator", "role-vip-plus", "role-vip", "role-team", "role-member"];
 
 function roleInfo(role) {
   return ROLE_INFO[role] || ROLE_INFO.member;
@@ -372,7 +373,7 @@ if (copyPassBtn) {
 let membersCache = [];
 
 // Sorting order for the member list: Owner first, then down to Member, then by name.
-const ROLE_RANK = { owner: 0, admin: 1, moderator: 2, "vip+": 3, vip: 4, member: 5 };
+const ROLE_RANK = { owner: 0, admin: 1, moderator: 2, "vip+": 3, vip: 4, team: 5, member: 6 };
 
 async function loadMembers() {
   const list = $("memberList");
