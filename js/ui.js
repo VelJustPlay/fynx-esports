@@ -1,0 +1,128 @@
+// FYNX Esports - page layout helpers. No account data here.
+// 1. Main menu button on phones.
+// 2. Dashboard sections: show one part at a time, keep deep links (#tickets) and
+//    scroll to the ticket thread on phones.
+// 3. When sign-in is not set up, hide the empty dashboard section menu.
+(function () {
+  "use strict";
+
+  /* ---------- Main menu on phones ---------- */
+  function initMenu() {
+    var btn = document.getElementById("navToggle");
+    var nav = document.getElementById("navLinks");
+    if (!btn || !nav) return;
+
+    function setOpen(open) {
+      nav.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      setOpen(!nav.classList.contains("open"));
+    });
+    nav.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("a")) setOpen(false);
+    });
+    document.addEventListener("click", function (e) {
+      if (nav.classList.contains("open") && e.target.closest && !e.target.closest(".nav")) setOpen(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") setOpen(false);
+    });
+  }
+
+  /* ---------- Dashboard sections ---------- */
+  function initSections() {
+    var links = Array.prototype.slice.call(document.querySelectorAll(".side-link[data-section]"));
+    var sections = Array.prototype.slice.call(document.querySelectorAll(".dash-sec[data-sec]"));
+    if (!links.length || !sections.length) return;
+
+    var names = links.map(function (b) { return b.getAttribute("data-section"); });
+    var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+    // Keep the active section chip in view in the phone chip bar.
+    function centerChip(btn) {
+      var bar = btn.closest ? btn.closest(".side-nav") : null;
+      if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+      var br = bar.getBoundingClientRect();
+      var r = btn.getBoundingClientRect();
+      var left = bar.scrollLeft + (r.left - br.left) - (bar.clientWidth - r.width) / 2;
+      bar.scrollLeft = Math.max(0, left);
+    }
+
+    function show(name, scroll) {
+      if (names.indexOf(name) === -1) name = "overview";
+      var activeBtn = null;
+      links.forEach(function (b) {
+        var on = b.getAttribute("data-section") === name;
+        b.classList.toggle("is-active", on);
+        if (on) {
+          b.setAttribute("aria-current", "true");
+          activeBtn = b;
+        } else {
+          b.removeAttribute("aria-current");
+        }
+      });
+      sections.forEach(function (s) {
+        s.classList.toggle("is-off", s.getAttribute("data-sec") !== name);
+      });
+      if (activeBtn) centerChip(activeBtn);
+      if (scroll) {
+        var main = document.getElementById("dashMain");
+        if (main) main.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      }
+    }
+
+    function go(name) {
+      show(name, true);
+      try { history.replaceState(null, "", "#" + name); } catch (err) {}
+    }
+
+    links.forEach(function (b) {
+      b.addEventListener("click", function () { go(b.getAttribute("data-section")); });
+    });
+    document.querySelectorAll("[data-goto]").forEach(function (b) {
+      b.addEventListener("click", function () { go(b.getAttribute("data-goto")); });
+    });
+
+    window.addEventListener("hashchange", function () {
+      show((location.hash || "").replace("#", ""), false);
+    });
+
+    // Deep links: for example dashboard.html#tickets or dashboard.html#members.
+    var start = (location.hash || "").replace("#", "");
+    if (start === "membersBody") start = "members";
+    show(start || "overview", false);
+
+    // On phones the ticket thread shows below the ticket list: scroll to it.
+    var thread = document.getElementById("threadPanel");
+    var list = document.getElementById("ticketList");
+    if (thread && list) {
+      list.addEventListener("click", function (e) {
+        if (!e.target.closest || !e.target.closest(".ticket-item")) return;
+        if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
+          setTimeout(function () {
+            thread.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+          }, 180);
+        }
+      });
+    }
+  }
+
+  /* ---------- Sign-in not set up: hide the empty dashboard menu ---------- */
+  function initConfigNotice() {
+    var notice = document.getElementById("configNotice");
+    var main = document.getElementById("dashMain");
+    if (!notice || !main || !window.MutationObserver) return;
+    function sync() {
+      main.classList.toggle("config-error", !notice.classList.contains("hidden"));
+    }
+    new MutationObserver(sync).observe(notice, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  initMenu();
+  initSections();
+  initConfigNotice();
+})();

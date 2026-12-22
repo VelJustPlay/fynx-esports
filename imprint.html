@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222l">
+  <link rel="stylesheet" href="css/style.css?v=20261222m">
 </head>
 <body>
   <header class="site-header">
@@ -24,7 +24,10 @@
         <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onload="this.nextElementSibling.classList.add('hidden')" onerror="this.classList.add('missing')">
         <span class="brand-name">FYNX<span>ESPORTS</span></span>
       </a>
-      <nav class="nav-links" id="navLinks">
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav-links" id="navLinks" aria-label="Main menu">
         <a href="index.html">Home</a>
         <a href="dashboard.html">Dashboard</a>
         <a href="login.html">Log in</a>
@@ -74,5 +77,6 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+  <script src="js/ui.js?v=20261222a"></script>
 </body>
 </html>

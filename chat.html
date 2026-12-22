@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222l">
+  <link rel="stylesheet" href="css/style.css?v=20261222m">
 </head>
 <body>
   <header class="site-header">
@@ -24,20 +24,30 @@
         <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onload="this.nextElementSibling.classList.add('hidden')" onerror="this.classList.add('missing')">
         <span class="brand-name">FYNX<span>ESPORTS</span></span>
       </a>
-      <nav class="nav-links" id="navLinks">
-        <a href="index.html">Home</a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav-links" id="navLinks" aria-label="Main menu">
         <a href="dashboard.html">Dashboard</a>
-        <a href="chat.html">Messages</a>
-        <a href="#" id="logoutLink">Log out</a>
+        <a class="active" href="chat.html" aria-current="page">Messages</a>
+        <a class="nav-logout" href="login.html" id="logoutLink">Log out</a>
       </nav>
     </div>
   </header>
 
   <!-- The chat page stays hidden until the login is checked. -->
-  <main class="dash" id="chatMain" hidden>
+  <main class="dash chat-page" id="chatMain" hidden>
     <div class="container">
       <div class="notice hidden" id="configNotice">
         This page is not available right now. Please try again later.
+      </div>
+
+      <div class="page-head">
+        <div>
+          <h1>Messages</h1>
+          <p>Team chat for all members and private one-to-one messages.</p>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="dashboard.html">Back to dashboard</a>
       </div>
 
       <div class="chat-app" id="chatApp">
@@ -66,7 +76,7 @@
           <div class="chat-top">
             <div class="avatar chat-peer-avatar" id="peerAvatar" aria-hidden="true">F</div>
             <div class="chat-top-text">
-              <h1 id="roomTitle">All messages</h1>
+              <h2 id="roomTitle">All messages</h2>
               <p id="roomSub">Open to all logged-in FYNX members</p>
             </div>
             <span class="badge hidden" id="peerBadge"></span>
@@ -92,11 +102,12 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> FYNX Esports</span>
-      <span class="footer-links"><a href="index.html">Home</a><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
+      <span class="footer-links"><a href="index.html">Home</a><a href="dashboard.html">Dashboard</a><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
     </div>
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+  <script src="js/ui.js?v=20261222a"></script>
   <script type="module" src="js/chat.js?v=20261222p"></script>
 </body>
 </html>

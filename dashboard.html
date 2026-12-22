@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My tickets — FYNX Esports</title>
+  <title>Dashboard — FYNX Esports</title>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222l">
+  <link rel="stylesheet" href="css/style.css?v=20261222m">
 </head>
 <body>
   <header class="site-header">
@@ -24,10 +24,13 @@
         <img src="assets/logo.png" alt="FYNX logo" class="brand-logo" onload="this.nextElementSibling.classList.add('hidden')" onerror="this.classList.add('missing')">
         <span class="brand-name">FYNX<span>ESPORTS</span></span>
       </a>
-      <nav class="nav-links" id="navLinks">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard</a>
-        <a href="#" id="logoutLink">Log out</a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav-links" id="navLinks" aria-label="Main menu">
+        <a class="active" href="dashboard.html" aria-current="page">Dashboard</a>
+        <a href="chat.html">Messages</a>
+        <a class="nav-logout" href="login.html" id="logoutLink">Log out</a>
       </nav>
     </div>
   </header>
@@ -35,301 +38,374 @@
   <!-- The dashboard stays hidden until the login is checked. -->
   <main class="dash" id="dashMain" hidden>
     <div class="container">
-      <div class="dash-head">
-        <div class="dash-user">
-          <div class="avatar" id="headAvatar" aria-hidden="true">F</div>
-          <div>
-            <h1>My account</h1>
-            <p id="whoami">Loading your account...</p>
-          </div>
-        </div>
-        <!-- Broadcast: latest news for all members. Owner and Admin write it. -->
-        <div class="broadcast" id="broadcastCard">
-          <div class="broadcast-head">
-            <span class="broadcast-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-7-7 18-2.5-7.5L3 11z"/></svg>
-            </span>
-            <span class="broadcast-title">Broadcast</span>
-            <span class="broadcast-time" id="broadcastTime"></span>
-          </div>
-          <p class="broadcast-body none" id="broadcastBody">Loading news...</p>
-          <p class="broadcast-by hidden" id="broadcastBy"></p>
-          <form class="broadcast-form hidden" id="broadcastForm" novalidate>
-            <input id="broadcastInput" type="text" maxlength="300" placeholder="Write news for all members..." autocomplete="off" aria-label="Broadcast message">
-            <button class="btn btn-primary btn-sm" id="broadcastSendBtn" type="submit">Send</button>
-          </form>
-          <div class="broadcast-foot hidden" id="broadcastFoot">
-            <span class="form-msg" id="broadcastMsg" role="alert"></span>
-            <button class="chat-link danger hidden" id="broadcastDeleteBtn" type="button">Delete</button>
-          </div>
-        </div>
-        <div class="head-actions">
-          <span class="badge badge-role-member" id="roleBadge">Member</span>
-          <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Log out</button>
-        </div>
-      </div>
-
-      <!-- Messages: team chat and private messages, on its own page -->
-      <div class="panel rise members-panel" id="messagesPanel">
-        <a class="members-toggle" href="chat.html">
-          <span class="members-toggle-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-          </span>
-          <span class="members-toggle-text">
-            <strong>Messages</strong>
-            <span class="hint">Team chat and private messages</span>
-          </span>
-          <span class="members-toggle-action">
-            <span>Open</span>
-            <svg class="chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </span>
-        </a>
-      </div>
-
-      <!-- Events: Owner and Admin publish, all members join -->
-      <div class="panel rise events-panel" id="eventsPanel">
-        <button class="members-toggle" id="eventsToggle" type="button" aria-expanded="false" aria-controls="eventsBody">
-          <span class="members-toggle-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          </span>
-          <span class="members-toggle-text">
-            <strong>Events</strong>
-            <span class="hint" id="eventsCount">Open to see events and sign up</span>
-          </span>
-          <span class="members-toggle-action">
-            <span id="eventsToggleLabel">Open</span>
-            <svg class="chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </span>
-        </button>
-
-        <div class="members-body hidden" id="eventsBody">
-          <div class="event-admin hidden" id="eventAdmin">
-            <button class="btn btn-primary btn-sm" id="newEventToggle" type="button" aria-expanded="false" aria-controls="eventForm">New event</button>
-            <form class="event-form hidden" id="eventForm" novalidate>
-              <div class="field">
-                <label for="eventTitle">Title</label>
-                <input id="eventTitle" type="text" maxlength="80" placeholder="For example: FYNX Community Cup" required>
-              </div>
-              <div class="event-form-row">
-                <div class="field">
-                  <label for="eventGame">Game</label>
-                  <input id="eventGame" type="text" maxlength="40" placeholder="For example: Rocket League" required>
-                </div>
-                <div class="field">
-                  <label for="eventDate">Date and time</label>
-                  <input id="eventDate" type="datetime-local" required>
-                </div>
-                <div class="field">
-                  <label for="eventSlots">Slots</label>
-                  <input id="eventSlots" type="number" min="1" max="500" value="10" required>
-                </div>
-              </div>
-              <div class="field">
-                <label for="eventInfo">Info (optional)</label>
-                <textarea id="eventInfo" maxlength="1000" placeholder="Rules, prizes, how to join..."></textarea>
-              </div>
-              <div class="field">
-                <label for="eventImage">Picture (optional)</label>
-                <input type="file" id="eventImage" accept="image/*">
-                <div class="event-image-preview hidden" id="eventImagePreview">
-                  <img src="" alt="Event picture preview" id="eventImagePreviewImg">
-                  <button class="btn btn-ghost btn-sm" id="eventImageRemove" type="button">Remove picture</button>
-                </div>
-                <p class="hint">JPG or PNG, up to 8 MB. The picture is resized for fast loading.</p>
-              </div>
-              <p class="form-msg" id="eventMsg" role="alert"></p>
-              <div class="modal-actions event-form-actions">
-                <button class="btn btn-ghost btn-sm" id="eventCancelBtn" type="button">Cancel</button>
-                <button class="btn btn-primary btn-sm" id="eventSaveBtn" type="submit">Publish event</button>
-              </div>
-            </form>
-          </div>
-          <div class="event-list" id="eventList">
-            <p class="empty">Loading events...</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Members: every member sees the list and profiles. Owner and Admin also manage roles. -->
-      <div class="panel rise members-panel" id="membersPanel">
-        <button class="members-toggle" id="membersToggle" type="button" aria-expanded="false" aria-controls="membersBody">
-          <span class="members-toggle-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </span>
-          <span class="members-toggle-text">
-            <strong>Members</strong>
-            <span class="hint" id="membersCount">Open to see all members and roles</span>
-          </span>
-          <span class="members-toggle-action">
-            <span id="membersToggleLabel">Open</span>
-            <svg class="chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </span>
-        </button>
-
-        <div class="members-body hidden" id="membersBody">
-          <div class="members-head">
-            <p class="hint" id="membersHint">Click a member to see the profile.</p>
-            <form class="member-search" id="memberSearchForm" role="search">
-              <input id="memberSearch" type="search" placeholder="Search members by name" autocomplete="off" aria-label="Search members">
-              <button class="btn btn-primary btn-sm" type="submit">Search</button>
-            </form>
-          </div>
-          <div class="member-list" id="memberList">
-            <p class="empty">Loading...</p>
-          </div>
-        </div>
-      </div>
-
       <div class="notice hidden" id="configNotice">
         This page is not available right now. Please try again later.
       </div>
 
-      <div class="dash-grid" id="dashGrid">
-        <div class="dash-col">
-          <!-- Member pass -->
-          <div class="rise pass-wrap">
-            <div class="pass" id="passCard">
-              <div class="pass-top">
-                <span class="pass-label" id="passLabel">Member Pass</span>
-                <span class="pass-top-right">
-                  <span class="pass-chip">FYNX</span>
-                  <button class="pass-copy" id="copyPassBtn" type="button" title="Copy pass code" aria-label="Copy pass code">Copy</button>
-                </span>
-              </div>
-              <div class="pass-hex"><span class="hex-prefix">0x</span><span id="passHex">00000000</span></div>
-              <div class="pass-foot">
-                <strong id="passName">MEMBER</strong>
-                <span id="passSince"></span>
-              </div>
-              <img src="assets/logo.png" alt="" class="pass-watermark" onerror="this.remove()">
+      <div class="dash-shell">
+        <!-- Sidebar: account, sections and quick actions -->
+        <aside class="dash-side" aria-label="Your dashboard menu">
+          <div class="side-user">
+            <div class="avatar" id="headAvatar" aria-hidden="true">F</div>
+            <div class="side-user-text">
+              <h1>My account</h1>
+              <p id="whoami">Loading your account...</p>
+            </div>
+            <span class="badge badge-role-member" id="roleBadge">Member</span>
+          </div>
+
+          <nav class="side-nav" aria-label="Dashboard sections">
+            <button class="side-link is-active" type="button" data-section="overview" aria-current="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+              Overview
+            </button>
+            <button class="side-link" type="button" data-section="tickets">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6z"/><path d="M13 5v2M13 11v2M13 17v2"/></svg>
+              Tickets
+            </button>
+            <button class="side-link" type="button" data-section="events">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              Events
+            </button>
+            <button class="side-link" type="button" data-section="members">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Members
+            </button>
+            <button class="side-link" type="button" data-section="profile">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Profile
+            </button>
+            <button class="side-link" type="button" data-section="account">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              Account
+            </button>
+          </nav>
+
+          <div class="side-foot">
+            <!-- Messages: team chat and private messages, on its own page -->
+            <a class="side-link side-link-msg" id="messagesPanel" href="chat.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              Messages
+              <svg class="side-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Log out</button>
+          </div>
+        </aside>
+
+        <!-- Content: news and one section at a time. The id "dashGrid" is kept for the account script. -->
+        <div class="dash-content" id="dashGrid">
+          <!-- Broadcast: latest news for all members. Owner and Admin write it. -->
+          <div class="broadcast" id="broadcastCard">
+            <div class="broadcast-head">
+              <span class="broadcast-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-7-7 18-2.5-7.5L3 11z"/></svg>
+              </span>
+              <span class="broadcast-title">Broadcast</span>
+              <span class="broadcast-time" id="broadcastTime"></span>
+            </div>
+            <p class="broadcast-body none" id="broadcastBody">Loading news...</p>
+            <p class="broadcast-by hidden" id="broadcastBy"></p>
+            <form class="broadcast-form hidden" id="broadcastForm" novalidate>
+              <input id="broadcastInput" type="text" maxlength="300" placeholder="Write news for all members..." autocomplete="off" aria-label="Broadcast message">
+              <button class="btn btn-primary btn-sm" id="broadcastSendBtn" type="submit">Send</button>
+            </form>
+            <div class="broadcast-foot hidden" id="broadcastFoot">
+              <span class="form-msg" id="broadcastMsg" role="alert"></span>
+              <button class="chat-link danger hidden" id="broadcastDeleteBtn" type="button">Delete</button>
             </div>
           </div>
 
-          <!-- Profile -->
-          <div class="panel rise">
-            <h2>Profile</h2>
-            <div class="profile-row">
-              <div class="avatar avatar-lg" id="profileAvatar" aria-hidden="true">F</div>
-              <div class="profile-actions">
-                <div class="profile-buttons">
-                  <label class="btn btn-ghost btn-sm" for="avatarInput">Upload photo</label>
-                  <input type="file" id="avatarInput" accept="image/*" class="hidden">
-                  <button class="btn btn-ghost btn-sm hidden" id="removeAvatarBtn" type="button">Remove</button>
+          <!-- Overview: member pass and shortcuts -->
+          <section class="dash-sec" data-sec="overview" aria-label="Overview">
+            <div class="overview-grid">
+              <!-- Member pass (same design) -->
+              <div class="rise pass-wrap">
+                <div class="pass" id="passCard">
+                  <div class="pass-top">
+                    <span class="pass-label" id="passLabel">Member Pass</span>
+                    <span class="pass-top-right">
+                      <span class="pass-chip">FYNX</span>
+                      <button class="pass-copy" id="copyPassBtn" type="button" title="Copy pass code" aria-label="Copy pass code">Copy</button>
+                    </span>
+                  </div>
+                  <div class="pass-hex"><span class="hex-prefix">0x</span><span id="passHex">00000000</span></div>
+                  <div class="pass-foot">
+                    <strong id="passName">MEMBER</strong>
+                    <span id="passSince"></span>
+                  </div>
+                  <img src="assets/logo.png" alt="" class="pass-watermark" onerror="this.remove()">
                 </div>
-                <p class="hint">JPG or PNG, up to 8 MB. The photo is cropped to a square.</p>
               </div>
-            </div>
-            <div class="field">
-              <label for="displayName">Display name</label>
-              <input id="displayName" type="text" maxlength="32" autocomplete="nickname">
-            </div>
-            <div class="field">
-              <label for="gameId">Game ID (optional)</label>
-              <input id="gameId" type="text" maxlength="60" placeholder="In-game name or ID" autocomplete="off">
-            </div>
-            <div class="event-form-row">
-              <div class="field">
-                <label for="twitch">Twitch (optional)</label>
-                <input id="twitch" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
-              </div>
-              <div class="field">
-                <label for="youtube">YouTube (optional)</label>
-                <input id="youtube" type="text" maxlength="200" placeholder="channel or link" autocomplete="off">
-              </div>
-              <div class="field">
-                <label for="xLink">X (optional)</label>
-                <input id="xLink" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
-              </div>
-            </div>
-            <p class="form-msg" id="profileMsg" role="alert"></p>
-            <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save profile</button>
-          </div>
 
-          <!-- New ticket -->
-          <div class="panel rise">
-            <h2>New ticket</h2>
-            <form id="newTicketForm" novalidate>
-              <div class="field">
-                <label for="ticketTitle">Title</label>
-                <input id="ticketTitle" type="text" maxlength="90" placeholder="Short summary" required>
+              <div class="panel rise quick-panel">
+                <h2>Quick links</h2>
+                <div class="quick-grid">
+                  <button class="quick-tile" type="button" data-goto="tickets">
+                    <span class="quick-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6z"/><path d="M13 5v2M13 11v2M13 17v2"/></svg></span>
+                    <span class="quick-tile-text"><strong>Tickets</strong><span class="hint">Open a ticket and read replies</span></span>
+                  </button>
+                  <button class="quick-tile" type="button" data-goto="events">
+                    <span class="quick-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+                    <span class="quick-tile-text"><strong>Events</strong><span class="hint">See what is on and sign up</span></span>
+                  </button>
+                  <button class="quick-tile" type="button" data-goto="members">
+                    <span class="quick-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                    <span class="quick-tile-text"><strong>Members</strong><span class="hint">Find members and open profiles</span></span>
+                  </button>
+                  <button class="quick-tile" type="button" data-goto="profile">
+                    <span class="quick-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                    <span class="quick-tile-text"><strong>Profile</strong><span class="hint">Photo, name and social links</span></span>
+                  </button>
+                  <a class="quick-tile" href="chat.html">
+                    <span class="quick-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
+                    <span class="quick-tile-text"><strong>Messages</strong><span class="hint">Team chat and private messages</span></span>
+                  </a>
+                  <button class="quick-tile" type="button" data-goto="account">
+                    <span class="quick-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                    <span class="quick-tile-text"><strong>Account</strong><span class="hint">Delete your account</span></span>
+                  </button>
+                </div>
               </div>
-              <div class="field">
-                <label for="ticketCategory">Category</label>
-                <select id="ticketCategory">
-                  <option value="Tryout">Tryout / join the team</option>
-                  <option value="Scrim">Scrim / match request</option>
-                  <option value="Sponsor">Sponsorship</option>
-                  <option value="Support">Site or account problem</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="ticketBody">Message</label>
-                <textarea id="ticketBody" maxlength="2000" placeholder="Tell us what you need." required></textarea>
-              </div>
-              <p class="form-msg" id="newTicketMsg" role="alert"></p>
-              <button class="btn btn-primary w-full" id="newTicketBtn" type="submit">Open ticket</button>
-            </form>
-          </div>
-
-          <!-- Ticket list -->
-          <div class="panel rise">
-            <h2 id="ticketsTitle">Your tickets</h2>
-            <div class="ticket-filters" id="ticketFilters" role="group" aria-label="Filter tickets">
-              <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true">All</button>
-              <button class="filter-chip" type="button" data-filter="open" aria-pressed="false">Open</button>
-              <button class="filter-chip" type="button" data-filter="answered" aria-pressed="false">Answered</button>
-              <button class="filter-chip" type="button" data-filter="closed" aria-pressed="false">Closed</button>
             </div>
-            <div class="ticket-list" id="ticketList">
-              <p class="empty">Loading...</p>
-            </div>
-          </div>
+          </section>
 
-          <!-- Danger zone -->
-          <div class="panel danger-zone rise">
-            <h2>Danger zone</h2>
-            <p class="empty" id="dangerNote">Delete your account, your tickets and your replies now. There is no waiting time. This cannot be undone.</p>
-            <button class="btn btn-danger" id="openDeleteBtn" type="button">Delete account</button>
-          </div>
-        </div>
-
-        <!-- Thread -->
-        <div class="panel thread-panel rise" id="threadPanel">
-          <p class="empty" id="threadEmpty">Select a ticket to read the replies.</p>
-
-          <div class="hidden" id="thread">
-            <div class="thread-head">
+          <!-- Tickets: open a ticket, see replies and (for staff) manage tickets -->
+          <section class="dash-sec is-off" data-sec="tickets" aria-label="Tickets">
+            <div class="sec-head">
               <div>
-                <h2 id="threadTitle">Ticket</h2>
-                <p class="thread-sub" id="threadSub"></p>
+                <h2 class="sec-title">Tickets</h2>
+                <p class="sec-sub">Open a ticket and follow the replies. Staff see every ticket here.</p>
               </div>
-              <span class="badge" id="threadStatus">open</span>
             </div>
+            <div class="tickets-grid">
+              <div class="tickets-side">
+                <!-- Ticket list: staff see every ticket, members see their own tickets -->
+                <div class="panel rise">
+                  <h2 id="ticketsTitle">Your tickets</h2>
+                  <div class="ticket-filters" id="ticketFilters" role="group" aria-label="Filter tickets">
+                    <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true">All</button>
+                    <button class="filter-chip" type="button" data-filter="open" aria-pressed="false">Open</button>
+                    <button class="filter-chip" type="button" data-filter="answered" aria-pressed="false">Answered</button>
+                    <button class="filter-chip" type="button" data-filter="closed" aria-pressed="false">Closed</button>
+                  </div>
+                  <div class="ticket-list" id="ticketList">
+                    <p class="empty">Loading...</p>
+                  </div>
+                </div>
 
-            <div id="staffControls" class="thread-actions hidden" style="margin-bottom: 16px;">
-              <button class="btn btn-ghost btn-sm" id="btnAnswered" type="button">Mark answered</button>
-              <button class="btn btn-ghost btn-sm" id="btnClosed" type="button">Close ticket</button>
-              <button class="btn btn-ghost btn-sm" id="btnReopen" type="button">Reopen</button>
-            </div>
-
-            <div class="thread-actions" style="margin-bottom: 16px;">
-              <button class="btn btn-ghost btn-sm hidden" id="btnOwnClose" type="button">Close my ticket</button>
-              <button class="btn btn-ghost btn-sm hidden" id="btnOwnReopen" type="button">Reopen my ticket</button>
-              <button class="btn btn-danger btn-sm hidden" id="btnDeleteTicket" type="button">Delete ticket</button>
-            </div>
-
-            <div class="replies" id="replies"></div>
-
-            <form id="replyForm" novalidate>
-              <div class="field">
-                <label for="replyBody">Reply</label>
-                <textarea id="replyBody" maxlength="2000" placeholder="Write your reply..." required></textarea>
+                <!-- New ticket -->
+                <div class="panel rise">
+                  <h2>New ticket</h2>
+                  <form id="newTicketForm" novalidate>
+                    <div class="field">
+                      <label for="ticketTitle">Title</label>
+                      <input id="ticketTitle" type="text" maxlength="90" placeholder="Short summary" required>
+                    </div>
+                    <div class="field">
+                      <label for="ticketCategory">Category</label>
+                      <select id="ticketCategory">
+                        <option value="Tryout">Tryout / join the team</option>
+                        <option value="Scrim">Scrim / match request</option>
+                        <option value="Sponsor">Sponsorship</option>
+                        <option value="Support">Site or account problem</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="ticketBody">Message</label>
+                      <textarea id="ticketBody" maxlength="2000" placeholder="Tell us what you need." required></textarea>
+                    </div>
+                    <p class="form-msg" id="newTicketMsg" role="alert"></p>
+                    <button class="btn btn-primary w-full" id="newTicketBtn" type="submit">Open ticket</button>
+                  </form>
+                </div>
               </div>
-              <p class="form-msg" id="replyMsg" role="alert"></p>
-              <button class="btn btn-primary" id="replyBtn" type="submit">Send reply</button>
-            </form>
-          </div>
+
+              <!-- Thread -->
+              <div class="panel thread-panel rise" id="threadPanel">
+                <p class="empty" id="threadEmpty">Select a ticket to read the replies.</p>
+
+                <div class="hidden" id="thread">
+                  <div class="thread-head">
+                    <div>
+                      <h2 id="threadTitle">Ticket</h2>
+                      <p class="thread-sub" id="threadSub"></p>
+                    </div>
+                    <span class="badge" id="threadStatus">open</span>
+                  </div>
+
+                  <div id="staffControls" class="thread-actions hidden" style="margin-bottom: 16px;">
+                    <button class="btn btn-ghost btn-sm" id="btnAnswered" type="button">Mark answered</button>
+                    <button class="btn btn-ghost btn-sm" id="btnClosed" type="button">Close ticket</button>
+                    <button class="btn btn-ghost btn-sm" id="btnReopen" type="button">Reopen</button>
+                  </div>
+
+                  <div class="thread-actions" style="margin-bottom: 16px;">
+                    <button class="btn btn-ghost btn-sm hidden" id="btnOwnClose" type="button">Close my ticket</button>
+                    <button class="btn btn-ghost btn-sm hidden" id="btnOwnReopen" type="button">Reopen my ticket</button>
+                    <button class="btn btn-danger btn-sm hidden" id="btnDeleteTicket" type="button">Delete ticket</button>
+                  </div>
+
+                  <div class="replies" id="replies"></div>
+
+                  <form id="replyForm" novalidate>
+                    <div class="field">
+                      <label for="replyBody">Reply</label>
+                      <textarea id="replyBody" maxlength="2000" placeholder="Write your reply..." required></textarea>
+                    </div>
+                    <p class="form-msg" id="replyMsg" role="alert"></p>
+                    <button class="btn btn-primary" id="replyBtn" type="submit">Send reply</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Events: Owner and Admin publish, all members join -->
+          <section class="dash-sec is-off" id="eventsPanel" data-sec="events" aria-label="Events">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Events</h2>
+                <p class="sec-sub">See what is on and sign up. Owner and Admin can publish events.</p>
+              </div>
+            </div>
+            <!-- Kept for the account script. The Events section is always open here. -->
+            <button class="hidden" id="eventsToggle" type="button" tabindex="-1" aria-hidden="true"><span id="eventsCount"></span><span id="eventsToggleLabel"></span></button>
+            <div class="events-body" id="eventsBody">
+              <div class="event-admin hidden" id="eventAdmin">
+                <button class="btn btn-primary btn-sm" id="newEventToggle" type="button" aria-expanded="false" aria-controls="eventForm">New event</button>
+                <form class="event-form hidden" id="eventForm" novalidate>
+                  <div class="field">
+                    <label for="eventTitle">Title</label>
+                    <input id="eventTitle" type="text" maxlength="80" placeholder="For example: FYNX Community Cup" required>
+                  </div>
+                  <div class="event-form-row">
+                    <div class="field">
+                      <label for="eventGame">Game</label>
+                      <input id="eventGame" type="text" maxlength="40" placeholder="For example: Rocket League" required>
+                    </div>
+                    <div class="field">
+                      <label for="eventDate">Date and time</label>
+                      <input id="eventDate" type="datetime-local" required>
+                    </div>
+                    <div class="field">
+                      <label for="eventSlots">Slots</label>
+                      <input id="eventSlots" type="number" min="1" max="500" value="10" required>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="eventInfo">Info (optional)</label>
+                    <textarea id="eventInfo" maxlength="1000" placeholder="Rules, prizes, how to join..."></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="eventImage">Picture (optional)</label>
+                    <input type="file" id="eventImage" accept="image/*">
+                    <div class="event-image-preview hidden" id="eventImagePreview">
+                      <img src="" alt="Event picture preview" id="eventImagePreviewImg">
+                      <button class="btn btn-ghost btn-sm" id="eventImageRemove" type="button">Remove picture</button>
+                    </div>
+                    <p class="hint">JPG or PNG, up to 8 MB. The picture is resized for fast loading.</p>
+                  </div>
+                  <p class="form-msg" id="eventMsg" role="alert"></p>
+                  <div class="modal-actions event-form-actions">
+                    <button class="btn btn-ghost btn-sm" id="eventCancelBtn" type="button">Cancel</button>
+                    <button class="btn btn-primary btn-sm" id="eventSaveBtn" type="submit">Publish event</button>
+                  </div>
+                </form>
+              </div>
+              <div class="event-list" id="eventList">
+                <p class="empty">Loading events...</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Members: every member sees the list and profiles. Owner and Admin also manage roles. -->
+          <section class="dash-sec is-off" id="membersPanel" data-sec="members" aria-label="Members">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Members</h2>
+                <p class="sec-sub">Find members by name, pass or email, and open their profiles. Owner and Admin change roles here.</p>
+              </div>
+            </div>
+            <!-- Kept for the account script. The Members section is always open here. -->
+            <button class="hidden" id="membersToggle" type="button" tabindex="-1" aria-hidden="true"><span id="membersCount"></span><span id="membersToggleLabel"></span></button>
+            <div class="panel members-body" id="membersBody">
+              <div class="members-head">
+                <p class="hint" id="membersHint">Click a member to see the profile.</p>
+                <form class="member-search" id="memberSearchForm" role="search">
+                  <input id="memberSearch" type="search" placeholder="Search members by name" autocomplete="off" aria-label="Search members">
+                  <button class="btn btn-primary btn-sm" type="submit">Search</button>
+                </form>
+              </div>
+              <div class="member-list" id="memberList">
+                <p class="empty">Loading...</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Profile: photo, name, game ID and social links -->
+          <section class="dash-sec is-off" data-sec="profile" aria-label="Profile">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Profile</h2>
+                <p class="sec-sub">This is how other members see you.</p>
+              </div>
+            </div>
+            <div class="panel rise profile-panel">
+              <div class="profile-row">
+                <div class="avatar avatar-lg" id="profileAvatar" aria-hidden="true">F</div>
+                <div class="profile-actions">
+                  <div class="profile-buttons">
+                    <label class="btn btn-ghost btn-sm" for="avatarInput">Upload photo</label>
+                    <input type="file" id="avatarInput" accept="image/*" class="hidden">
+                    <button class="btn btn-ghost btn-sm hidden" id="removeAvatarBtn" type="button">Remove</button>
+                  </div>
+                  <p class="hint">JPG or PNG, up to 8 MB. The photo is cropped to a square.</p>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="displayName">Display name</label>
+                  <input id="displayName" type="text" maxlength="32" autocomplete="nickname">
+                </div>
+                <div class="field">
+                  <label for="gameId">Game ID (optional)</label>
+                  <input id="gameId" type="text" maxlength="60" placeholder="In-game name or ID" autocomplete="off">
+                </div>
+              </div>
+              <div class="event-form-row">
+                <div class="field">
+                  <label for="twitch">Twitch (optional)</label>
+                  <input id="twitch" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="youtube">YouTube (optional)</label>
+                  <input id="youtube" type="text" maxlength="200" placeholder="channel or link" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="xLink">X (optional)</label>
+                  <input id="xLink" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
+                </div>
+              </div>
+              <p class="form-msg" id="profileMsg" role="alert"></p>
+              <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save profile</button>
+            </div>
+          </section>
+
+          <!-- Account: delete the account -->
+          <section class="dash-sec is-off" data-sec="account" aria-label="Account">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Account</h2>
+                <p class="sec-sub">Account settings. Use Log out in the menu to end your session on this device.</p>
+              </div>
+            </div>
+            <div class="panel danger-zone rise">
+              <h2>Danger zone</h2>
+              <p class="empty" id="dangerNote">Delete your account, your tickets and your replies now. There is no waiting time. This cannot be undone.</p>
+              <button class="btn btn-danger" id="openDeleteBtn" type="button">Delete account</button>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -365,11 +441,12 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> FYNX Esports</span>
-      <span class="footer-links"><a href="index.html">Home</a><a href="index.html#tickets">Tickets</a><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
+      <span class="footer-links"><a href="index.html">Home</a><a href="chat.html">Messages</a><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
     </div>
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+  <script src="js/ui.js?v=20261222a"></script>
   <script type="module" src="js/dashboard.js?v=20261222o"></script>
 </body>
 </html>

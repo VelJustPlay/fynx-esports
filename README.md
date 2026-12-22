@@ -16,14 +16,15 @@ A static website for the FYNX Esports team.
 - **Private emails:** email addresses are saved in a separate `emails/{uid}` collection, not in the public member profile. Only the member, the Owner and the Admin can read them. Other members cannot read them, also not through the database API. The Owner and Admin see the email in the member list and in member profiles; the member list shows the email only to the Owner and Admin. When the Owner or an Admin opens the Members panel, old emails in `users` are moved to `emails` automatically. An account delete or a member remove also deletes the private email record.
 - **Log out everyone:** the site saves a session version in the browser (`fynxSessionVersion`). To log out all members once, increase `SESSION_VERSION` in `js/auth.js`, `js/dashboard.js` and `js/chat.js` and publish. Every browser then signs out on the next page load and must log in again. Open tabs without a reload sign out when they load a page again.
 - **Roles:** Owner, Admin, Moderator, VIP+, VIP and Member.
-  - Owner: sees all tickets, changes ticket status, deletes tickets, gives any role. The Owner also sees the full account list in **Manage members**: name, role, member pass, email, last login, join date. The Owner can remove any other account with **Remove**: that deletes the profile, tickets and replies at once, keeps the pass number taken, and blocks the login (a `removed/{uid}` record). The email/password login record itself stays in Firebase Authentication > Users; a web page cannot delete other people's logins, so delete it there if you want it gone. Only one Owner exists. The first account that opens the dashboard becomes Owner. If the Owner deletes the own account, the Owner spot is freed and the next account that opens the dashboard becomes Owner.
+  - Owner: sees all tickets, changes ticket status, deletes tickets, gives any role. The Owner also sees the full account list in **Members**: name, role, member pass, email, last login, join date. The Owner can remove any other account with **Remove**: that deletes the profile, tickets and replies at once, keeps the pass number taken, and blocks the login (a `removed/{uid}` record). The email/password login record itself stays in Firebase Authentication > Users; a web page cannot delete other people's logins, so delete it there if you want it gone. Only one Owner exists. The first account that opens the dashboard becomes Owner. If the Owner deletes the own account, the Owner spot is freed and the next account that opens the dashboard becomes Owner.
   - Admin: sees all tickets, changes ticket status, gives Moderator, VIP+, VIP or Member. Cannot change Owner or Admin accounts.
   - Moderator: sees all tickets, replies, and changes ticket status.
   - VIP+, VIP, Member: see only their own tickets and reply.
 - **Profile photo:** upload a JPG or PNG. The site crops it to a square and saves a small compressed copy (256 x 256) in Firestore. No paid storage service is needed.
 - **Tickets and replies:** members open tickets and reply. A ticket and its first message are saved together in one write. The author can close, reopen and delete the own ticket. Staff see all tickets, reply, change the status and delete tickets.
 - **Instant account delete:** a member can delete the own account at any time. The account, profile, own tickets and all own replies (also staff replies on other tickets) are removed at once. There is no waiting time. The user confirms with the password. The member pass number stays taken. If the Owner deletes the account, the Owner spot is freed.
-- Animations: scroll reveal, hero entrance, member pass tilt, modal and toast motion. They turn off when the system asks for less motion.
+- **Navigation:** every page uses the same top menu, with a menu button on phones. Logged-in pages show Dashboard, Messages and Log out; public pages show Home and Dashboard. The dashboard has a section menu (Overview, Tickets, Events, Members, Profile, Account) that shows one part at a time and stays at the top on phones. Messages and Log out are always one click away. The menu and section switching live in `js/ui.js` (page layout only); the account code is unchanged. The dashboard keeps a few hidden hook elements (`eventsToggle`, `membersToggle`, `eventsCount`, `membersCount`) and the `#dashGrid` wrapper so `js/dashboard.js` works without changes.
+- Animations: section changes, member pass tilt, modal and toast motion. They turn off when the system asks for less motion.
 
 ## Pages
 
@@ -31,7 +32,8 @@ A static website for the FYNX Esports team.
 | --- | --- |
 | `index.html` | Login page (first page) |
 | `login.html` | Log in, register and email verification (Firebase Auth) |
-| `dashboard.html` | Member pass, profile photo, tickets, replies, delete account |
+| `dashboard.html` | Dashboard sections: overview (member pass), tickets and replies, events, members, profile, account delete |
+| `chat.html` | Messages: team chat and private one-to-one messages |
 | `firestore.rules` | Security rules for Cloud Firestore |
 | `firebase-config.js` | Your Firebase web app config (paste it here) |
 
@@ -56,7 +58,7 @@ No Cloud Storage is needed. Photos go to Firestore as small text images, so the 
 
 The first account that opens the dashboard becomes the Owner automatically. Register, verify your email, then open the dashboard. Your pass says **Owner Pass**.
 
-To give roles to other members, open **Manage members** on the dashboard. Owner and Admin see this list.
+To give roles to other members, open **Members** on the dashboard. Owner and Admin see this list.
 
 If another account claimed Owner by mistake, open **Firestore Database > Data > meta > owner** and delete that document, or change the role in **users** by hand in the console (the console skips the rules).
 
