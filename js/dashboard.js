@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
-  query, where, serverTimestamp, runTransaction, writeBatch, onSnapshot
+  query, where, serverTimestamp, runTransaction, writeBatch, onSnapshot, deleteField
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { allocateMemberNo } from "./pass.js";
 
@@ -156,7 +156,7 @@ if (!isConfigured) {
     } catch (err) {
       console.error("Profile load failed:", err);
       profile = {
-        displayName: user.displayName || user.email,
+        displayName: user.displayName || "Member",
         email: user.email,
         avatar: "",
         memberNo: "",
@@ -198,6 +198,7 @@ async function loadProfile() {
   const user = currentUser;
   const ref = doc(db, "users", user.uid);
   const ownerRef = doc(db, "meta", "owner");
+  const emailRef = doc(db, "emails", user.uid);
 
   // Finish setup for accounts that have no profile or no member pass yet.
   // A member pass is kept only when the number is saved under this account in "passes".
@@ -206,13 +207,19 @@ async function loadProfile() {
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const ownerSnap = await tx.get(ownerRef);
+    const emailSnap = await tx.get(emailRef);
     const existing = snap.exists() ? snap.data() : null;
     const name = (existing && existing.displayName) || user.displayName || (user.email || "").split("@")[0];
 
-    const fresh = { displayName: name, email: user.email, createdAt: serverTimestamp(), role: "member" };
+    const fresh = { displayName: name, createdAt: serverTimestamp(), role: "member" };
     const updates = {};
 
     if (existing && !existing.displayName) updates.displayName = name;
+
+    // The email address is private: it lives in "emails/{uid}", not in the public member profile.
+    // Remove the old public email field from this profile.
+    if (existing && "email" in existing) updates.email = deleteField();
+    const emailChanged = !!user.email && (!emailSnap.exists() || emailSnap.data().email !== user.email);
 
     // Check that the current pass number really belongs to this account.
     let passIsMine = false;
@@ -229,9 +236,12 @@ async function loadProfile() {
       else updates.memberNo = memberNo;
     }
 
+    // All reads are done: now write the private email record.
+    if (emailChanged) tx.set(emailRef, { email: user.email });
+
     // The first account that opens the dashboard becomes the Owner.
     if (!ownerSnap.exists()) {
-      tx.set(ownerRef, { uid: user.uid, email: user.email || "", createdAt: serverTimestamp() });
+      tx.set(ownerRef, { uid: user.uid, createdAt: serverTimestamp() });
       if (!existing) fresh.role = "owner";
       else updates.role = "owner";
     }
@@ -246,7 +256,7 @@ async function loadProfile() {
   const snap = await getDoc(ref);
   const data = snap.exists() ? snap.data() : {};
   profile = {
-    displayName: data.displayName || user.displayName || user.email,
+    displayName: data.displayName || user.displayName || "Member",
     email: user.email,
     avatar: data.avatar || "",
     memberNo: data.memberNo || "",
@@ -257,6 +267,19 @@ async function loadProfile() {
     youtube: data.youtube || "",
     x: data.x || ""
   };
+
+  // One-time cleanup: remove the old public email from the Owner record.
+  if (profile.role === "owner") {
+    try {
+      const ownerDoc = doc(db, "meta", "owner");
+      const ownerSnap = await getDoc(ownerDoc);
+      if (ownerSnap.exists() && ownerSnap.data().uid === user.uid && "email" in ownerSnap.data()) {
+        await updateDoc(ownerDoc, { email: deleteField() });
+      }
+    } catch (err) {
+      console.error("Owner email cleanup failed:", err);
+    }
+  }
 }
 
 function applyRole() {
@@ -376,6 +399,7 @@ if (copyPassBtn) {
 
 /* ---------- Member roles (Owner and Admin) ---------- */
 let membersCache = [];
+let emailsById = {}; // Private emails. Filled only for the Owner and Admins.
 
 // Sorting order for the member list: Owner first, then down to Member, then by name.
 const ROLE_RANK = { owner: 0, admin: 1, moderator: 2, "vip+": 3, vip: 4, team: 5, member: 6 };
@@ -385,6 +409,36 @@ async function loadMembers() {
   try {
     const snap = await getDocs(collection(db, "users"));
     membersCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+    // Owner and Admin: move old emails from the public profile to the private "emails" collection.
+    if (canManageRoles) {
+      for (const u of membersCache) {
+        if (typeof u.email !== "string" || !u.email) continue;
+        try {
+          const ref = doc(db, "emails", u.id);
+          const eSnap = await getDoc(ref);
+          if (!eSnap.exists()) await setDoc(ref, { email: u.email });
+          await updateDoc(doc(db, "users", u.id), { email: deleteField() });
+        } catch (err) {
+          console.error("Email move failed:", err);
+        }
+      }
+    }
+
+    // Owner and Admin: read the private emails for the member list and profiles.
+    emailsById = {};
+    if (canManageRoles) {
+      await Promise.all(membersCache.map(async (u) => {
+        try {
+          const eSnap = await getDoc(doc(db, "emails", u.id));
+          if (eSnap.exists()) emailsById[u.id] = eSnap.data().email || "";
+        } catch (err) {
+          console.error("Email read failed:", err);
+        }
+        if (!emailsById[u.id] && typeof u.email === "string" && u.email) emailsById[u.id] = u.email;
+      }));
+    }
+
     membersCache.sort((a, b) => {
       const ra = ROLE_RANK[a.role] ?? 9;
       const rb = ROLE_RANK[b.role] ?? 9;
@@ -413,7 +467,7 @@ function memberMatches(u, query) {
   const qCode = q.replace(/^0x/, "").replace(/[\s-]/g, "");
   if (qCode && code.includes(qCode)) return true;
   if (String(u.displayName || "").toLowerCase().includes(q)) return true;
-  if (String(u.email || "").toLowerCase().includes(q)) return true;
+  if (String(emailsById[u.id] || "").toLowerCase().includes(q)) return true;
   return false;
 }
 
@@ -442,15 +496,15 @@ function renderMembers() {
     const currentRole = ROLE_INFO[u.role] ? u.role : "member";
     const row = el("div", "member-row" + (u.id === currentUser.uid ? " self" : ""));
 
-    // Who: avatar, name and email.
+    // Who: avatar and name. Owner and Admin also see the email.
     const who = el("div", "member-who");
     const avatar = el("div", "avatar");
-    renderAvatar(avatar, u.avatar || "", u.displayName || u.email || "?");
+    renderAvatar(avatar, u.avatar || "", u.displayName || "?");
     who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
     if (canManageRoles) {
-      info.appendChild(el("span", "", u.email || "No email"));
+      info.appendChild(el("span", "", emailsById[u.id] || "No email"));
     } else {
       const roleBadge = el("span", "badge badge-" + roleInfo(currentRole).cls + " member-role", roleInfo(currentRole).badge);
       info.appendChild(roleBadge);
@@ -612,7 +666,7 @@ document.addEventListener("keydown", (e) => {
 
 // Owner removes another member: delete the profile, tickets and replies now, then block the login.
 async function removeMember(u, btn) {
-  const label = u.displayName || u.email || "this member";
+  const label = u.displayName || emailsById[u.id] || "this member";
   if (!window.confirm(`Remove ${label}? This deletes the profile, tickets and replies now and blocks this login.`)) return;
 
   btn.disabled = true;
@@ -647,6 +701,12 @@ async function removeMember(u, btn) {
     // Block the login, then delete the profile. The member pass number stays taken in "passes".
     await setDoc(doc(db, "removed", u.id), { at: serverTimestamp(), by: currentUser.uid });
     await deleteDoc(doc(db, "users", u.id));
+    // Delete the private email record too.
+    try {
+      await deleteDoc(doc(db, "emails", u.id));
+    } catch (err) {
+      console.error("Email delete failed:", err);
+    }
     toast(`${label} was removed.`);
   } catch (err) {
     console.error(err);
@@ -878,8 +938,13 @@ async function deleteAccount(password) {
     }
   }
 
-  // 4. Delete the profile and the login account.
+  // 4. Delete the private email record, the profile and the login account.
   //    The member pass document stays in "passes", so the number stays taken.
+  try {
+    await deleteDoc(doc(db, "emails", uid));
+  } catch (err) {
+    console.error("Email delete failed:", err);
+  }
   await deleteDoc(doc(db, "users", uid));
   await deleteUser(currentUser);
 }
@@ -1036,7 +1101,7 @@ $("newTicketForm").addEventListener("submit", async (e) => {
   try {
     const ticketRef = doc(collection(db, "tickets"));
     const firstReplyRef = doc(collection(db, "tickets", ticketRef.id, "replies"));
-    const authorName = profile.displayName || currentUser.email;
+    const authorName = profile.displayName || "Member";
 
     // Ticket and first message are saved together, or not at all.
     const batch = writeBatch(db);
@@ -1201,7 +1266,7 @@ $("replyForm").addEventListener("submit", async (e) => {
   try {
     await addDoc(collection(db, "tickets", activeId, "replies"), {
       authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
+      authorName: profile.displayName || "Member",
       authorAvatar: profile.avatar || "",
       body,
       isStaff,
@@ -1341,7 +1406,7 @@ $("broadcastForm").addEventListener("submit", async (e) => {
   try {
     await setDoc(doc(db, "broadcasts", "latest"), {
       authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
+      authorName: profile.displayName || "Member",
       authorRole: profile.role,
       body,
       createdAt: serverTimestamp()
@@ -1407,7 +1472,7 @@ function openProfileModal(u) {
 
   const head = el("div", "profile-modal-head");
   const avatar = el("div", "avatar avatar-lg");
-  renderAvatar(avatar, u.avatar || "", u.displayName || u.email || "?");
+  renderAvatar(avatar, u.avatar || "", u.displayName || "?");
   head.appendChild(avatar);
   const info = el("div", "profile-modal-info");
   const name = el("h2", "", u.displayName || "Member");
@@ -1418,7 +1483,10 @@ function openProfileModal(u) {
   card.appendChild(head);
 
   const rows = [];
-  if (u.id === currentUser.uid || canManageRoles) rows.push(["Email", u.email || "—"]);
+  if (u.id === currentUser.uid || canManageRoles) {
+    const email = u.id === currentUser.uid ? profile.email : emailsById[u.id];
+    rows.push(["Email", email || "—"]);
+  }
   rows.push(["Pass", "0x" + (u.memberNo || "--------")]);
   const joined = tsMillis(u.createdAt);
   if (joined) rows.push(["Joined", new Date(joined).toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" })]);
@@ -1637,7 +1705,7 @@ async function setEventSignup(ev, btn, joined, count, slots) {
       }
       await setDoc(ref, {
         uid: currentUser.uid,
-        name: profile.displayName || currentUser.email,
+        name: profile.displayName || "Member",
         avatar: profile.avatar || "",
         createdAt: serverTimestamp()
       });
@@ -1811,7 +1879,7 @@ $("eventForm").addEventListener("submit", async (e) => {
       info,
       image: newEventImage,
       authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
+      authorName: profile.displayName || "Member",
       createdAt: serverTimestamp()
     });
     resetEventForm();

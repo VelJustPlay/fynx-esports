@@ -13,6 +13,7 @@ A static website for the FYNX Esports team.
 - **Email verification:** every member must verify the email address before the platform works. An unverified account can only see the verify screen (check again, resend the link, delete the account, log out). The dashboard and the chat send the account back to it, and the Firestore rules block all data until the email is verified.
 - **Login lock:** after 4 failed login tries for one email, the login page locks that email for 2 hours in that browser. The lock is saved in the browser storage, so it stays after a reload. Clearing the site data or using another browser starts again. Firebase Authentication also has its own server-side limit for too many tries.
 - **Member pass:** every account gets an 8-digit hex number, counted in order: `0x00000001`, `0x00000002`, and so on. The number is picked inside a transaction by `js/pass.js`, skips any number that already has a pass document, and is saved in `passes`. A deleted account keeps its number, so a number is never given twice. When the dashboard opens, it checks that the number is saved under the account. A missing or wrong number is replaced with a new free number automatically. The pass card shows the role name and a colour for each role.
+- **Private emails:** email addresses are saved in a separate `emails/{uid}` collection, not in the public member profile. Only the member, the Owner and the Admin can read them. Other members cannot read them, also not through the database API. The Owner and Admin see the email in the member list and in member profiles; the member list shows the email only to the Owner and Admin. When the Owner or an Admin opens the Members panel, old emails in `users` are moved to `emails` automatically. An account delete or a member remove also deletes the private email record.
 - **Roles:** Owner, Admin, Moderator, VIP+, VIP and Member.
   - Owner: sees all tickets, changes ticket status, deletes tickets, gives any role. The Owner also sees the full account list in **Manage members**: name, role, member pass, email, last login, join date. The Owner can remove any other account with **Remove**: that deletes the profile, tickets and replies at once, keeps the pass number taken, and blocks the login (a `removed/{uid}` record). The email/password login record itself stays in Firebase Authentication > Users; a web page cannot delete other people's logins, so delete it there if you want it gone. Only one Owner exists. The first account that opens the dashboard becomes Owner. If the Owner deletes the own account, the Owner spot is freed and the next account that opens the dashboard becomes Owner.
   - Admin: sees all tickets, changes ticket status, gives Moderator, VIP+, VIP or Member. Cannot change Owner or Admin accounts.
@@ -46,7 +47,7 @@ The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/fa
 5. Open **Build > Firestore Database**, click **Create database**, and pick a location.
 6. Open the **Rules** tab, paste all of `firestore.rules`, and click **Publish**.
 
-**Important:** if you already published older rules, publish the new `firestore.rules` again. The rules now also require a verified email for every read and write. Profile photos, member passes, roles and account delete need the new rules. Without the new rules, new accounts cannot get a member pass.
+**Important:** if you already published older rules, publish the new `firestore.rules` again. The rules require a verified email for every read and write, and they keep email addresses in the private `emails/{uid}` collection (only the member, the Owner and Admins can read them). Profile photos, member passes, roles and account delete need the new rules. Without the new rules, new accounts cannot get a member pass. After you publish the rules, open the dashboard once as the Owner (or as an Admin) and open **Members**. This moves old email addresses from `users` to `emails` and removes them from `users`.
 
 No Cloud Storage is needed. Photos go to Firestore as small text images, so the free Spark plan is enough.
 
@@ -70,10 +71,11 @@ In Firebase, open **Authentication > Settings > Authorized domains** and add
 
 ## Data model
 
-- `users/{uid}`: `displayName`, `email`, `role` (`owner`, `admin`, `moderator`, `vip+`, `vip`, `member`), `memberNo` (8 hex digits), `avatar` (small image text), `createdAt`
+- `users/{uid}`: `displayName`, `role` (`owner`, `admin`, `moderator`, `vip+`, `vip`, `member`), `memberNo` (8 hex digits), `avatar` (small image text), `createdAt`, optional profile fields. No email.
+- `emails/{uid}`: `email` (private: readable only by the member, the Owner and Admins)
 - `passes/{memberNo}`: `uid`, `createdAt`. Never changed or deleted, so a number stays taken.
 - `meta/counter`: `last` (last member number given, in decimal, shown as hex on the pass)
-- `meta/owner`: `uid`, `email`, `createdAt` (the single Owner)
+- `meta/owner`: `uid`, `createdAt` (the single Owner)
 - `tickets/{ticketId}`: `title`, `category`, `status` (`open`, `answered`, `closed`), `authorId`, `authorName`, `createdAt`, `updatedAt`
 - `tickets/{ticketId}/replies/{replyId}`: `authorId`, `authorName`, `body`, `isStaff`, `createdAt`
 

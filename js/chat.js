@@ -208,13 +208,13 @@ if (!isConfigured) {
       const snap = await getDoc(doc(db, "users", user.uid));
       const d = snap.exists() ? snap.data() : {};
       profile = {
-        displayName: d.displayName || user.displayName || user.email || "Member",
+        displayName: d.displayName || user.displayName || "Member",
         avatar: d.avatar || "",
         role: d.role || "member"
       };
     } catch (err) {
       console.error("Profile load failed:", err);
-      profile = { displayName: user.displayName || user.email || "Member", avatar: "", role: "member" };
+      profile = { displayName: user.displayName || "Member", avatar: "", role: "member" };
     }
 
     $("chatMain").hidden = false;
@@ -611,7 +611,7 @@ $("msgForm").addEventListener("submit", async (e) => {
   try {
     const base = {
       authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
+      authorName: profile.displayName || "Member",
       authorAvatar: profile.avatar || "",
       body
     };

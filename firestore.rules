@@ -93,8 +93,9 @@ service cloud.firestore {
         && request.resource.data.get('x', '').size() <= 200;
     }
 
-    // Users: each member owns one profile document.
-    // Fields: displayName, email, role, memberNo (8 hex digits), avatar, createdAt.
+    // Users: each member owns one profile document. Every active member can read it.
+    // Fields: displayName, role, memberNo (8 hex digits), avatar, createdAt, gameId, twitch, youtube, x.
+    // Email addresses are NOT here. They live in the private "emails" collection below.
     match /users/{userId} {
       function isSelf() {
         return request.auth.uid == userId;
@@ -105,8 +106,7 @@ service cloud.firestore {
 
       allow create: if activeUser()
         && isSelf()
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt', 'memberNo', 'avatar'])
-        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['displayName', 'role', 'createdAt', 'memberNo', 'avatar'])
         && request.resource.data.role in ['member', 'owner']
         && validProfile()
         && passOwnedByMe(request.resource.data.memberNo)
@@ -117,9 +117,11 @@ service cloud.firestore {
       allow update: if activeUser()
         && isSelf()
         && validProfile()
-        && request.resource.data.email == resource.data.email
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt', 'gameId', 'twitch', 'youtube', 'x'])
+        // The old email field can be removed, but never added or changed here.
+        && (!('email' in request.resource.data)
+            || ('email' in resource.data && request.resource.data.email == resource.data.email))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt', 'gameId', 'twitch', 'youtube', 'x', 'email'])
         && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt is timestamp)
         && (request.resource.data.role == resource.data.role
             || (resource.data.role != 'owner'
@@ -139,6 +141,12 @@ service cloud.firestore {
         && request.resource.data.role in ['member', 'team', 'vip', 'vip+', 'moderator', 'admin']
         && (isOwner()
             || (!(resource.data.role in ['owner', 'admin']) && !(request.resource.data.role in ['admin'])));
+
+      // 3) Owner and Admin remove the old email field after it is copied to the private email record.
+      allow update: if activeUser()
+        && canManageRoles()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
+        && !('email' in request.resource.data);
 
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).
@@ -178,8 +186,13 @@ service cloud.firestore {
       allow read: if activeUser();
       allow create: if activeUser()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'email', 'createdAt']);
-      allow update: if false;
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+      // The Owner can remove the old email field from an earlier Owner record.
+      allow update: if activeUser()
+        && isOwner()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
+        && !('email' in request.resource.data);
       allow delete: if activeUser() && resource.data.uid == request.auth.uid;
     }
 
@@ -191,6 +204,37 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['at', 'by'])
         && request.resource.data.by == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // Private email addresses: one document per member.
+    // Only the member, the Owner and Admins can read it. Other members cannot read it.
+    match /emails/{uid} {
+      function isSelf() {
+        return activeUser() && request.auth.uid == uid;
+      }
+
+      function validEmail() {
+        return request.resource.data.keys().hasOnly(['email'])
+          && request.resource.data.email is string
+          && request.resource.data.email.size() >= 5
+          && request.resource.data.email.size() <= 320;
+      }
+
+      allow read: if isSelf() || canManageRoles();
+
+      // The member writes the own login email. Owner and Admin can copy an old email
+      // from the public member profile into this private record.
+      allow create: if validEmail()
+        && ((isSelf() && request.resource.data.email == request.auth.token.email)
+            || (canManageRoles()
+                && exists(userPath(uid))
+                && get(userPath(uid)).data.get('email', '') == request.resource.data.email));
+
+      allow update: if validEmail()
+        && isSelf()
+        && request.resource.data.email == request.auth.token.email;
+
+      allow delete: if isSelf() || (activeUser() && isOwner());
     }
 
     // Broadcast: the latest news, shown in the dashboard. Every active member reads it.
