@@ -20,6 +20,10 @@ let activeId = null;
 let ticketFilter = "all";
 let threadUnsub = null;
 let ticketsUnsub = null;
+let chatUnsub = null;
+let chatMessages = [];
+let openReplyId = null;
+const replyDraft = { postId: null, text: "" };
 let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null };
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
@@ -160,6 +164,7 @@ if (!isConfigured) {
     }
     await loadTickets();
     watchTickets();
+    watchChat();
   });
 }
 
@@ -256,6 +261,8 @@ function renderPass() {
 function renderProfile() {
   $("displayName").value = profile.displayName;
   renderAvatar($("profileAvatar"), profile.avatar, profile.displayName);
+  const chatMe = $("chatMe");
+  if (chatMe) renderAvatar(chatMe, profile.avatar, profile.displayName);
   $("removeAvatarBtn").classList.toggle("hidden", !profile.avatar);
 }
 
@@ -569,6 +576,12 @@ async function removeMember(u, btn) {
       if (ticketAuthor === u.id) await deleteDoc(t.ref);
     }
 
+    // Chat messages and replies of this member.
+    const chatSnap = await getDocs(collection(db, "chat"));
+    for (const m of chatSnap.docs) {
+      if (m.data().authorId === u.id) await deleteDoc(m.ref);
+    }
+
     // Block the login, then delete the profile. The member pass number stays taken in "passes".
     await setDoc(doc(db, "removed", u.id), { at: serverTimestamp(), by: currentUser.uid });
     await deleteDoc(doc(db, "users", u.id));
@@ -747,6 +760,10 @@ async function deleteAccount(password) {
     }
     if (ownTicket) await deleteDoc(t.ref);
   }
+
+  // 2b. Team chat messages and replies written by this account.
+  const chatSnap = await getDocs(query(collection(db, "chat"), where("authorId", "==", uid)));
+  for (const m of chatSnap.docs) await deleteDoc(m.ref);
 
   // 3. When the Owner leaves, free the Owner spot so the next account can claim it.
   //    This is best effort: a blocked step here must not stop the account deletion.
@@ -1159,6 +1176,230 @@ $("btnDeleteTicket").addEventListener("click", async () => {
   } catch (err) {
     console.error(err);
     toast("Could not delete the ticket. Please try again later.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- Team chat ---------- */
+// All signed-in members read the same chat. New posts and replies show up at once.
+function watchChat() {
+  if (chatUnsub || !currentUser) return;
+  chatUnsub = onSnapshot(collection(db, "chat"), (snap) => {
+    chatMessages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderChat();
+  }, (err) => {
+    console.error(err);
+    const list = $("chatList");
+    list.innerHTML = "";
+    list.appendChild(el("p", "empty", "Could not load the chat. Please try again later."));
+  });
+}
+
+// Name, role badge and time of one chat message.
+function chatMeta(msg) {
+  const meta = el("div", "chat-meta");
+  meta.appendChild(el("strong", "", msg.authorName || "Member"));
+  const role = msg.authorRole || "member";
+  if (role !== "member" && ROLE_INFO[role]) {
+    meta.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
+  }
+  meta.appendChild(el("span", "chat-time", formatDate(tsMillis(msg.createdAt))));
+  return meta;
+}
+
+function renderChat() {
+  const list = $("chatList");
+  if (!list) return;
+  const posts = chatMessages.filter((m) => !m.parentId);
+  const replies = chatMessages.filter((m) => m.parentId);
+  posts.sort((a, b) => tsNewest(b.createdAt) - tsNewest(a.createdAt));
+
+  list.innerHTML = "";
+  if (!posts.length) {
+    list.appendChild(el("p", "empty", "No messages yet. Say hello to the team!"));
+    return;
+  }
+
+  for (const post of posts) {
+    const card = el("article", "chat-post" + (post.authorId === currentUser.uid ? " own" : ""));
+    const avatar = el("div", "avatar chat-avatar");
+    renderAvatar(avatar, post.authorAvatar || "", post.authorName || "Member");
+    card.appendChild(avatar);
+
+    const main = el("div", "chat-main");
+    main.appendChild(chatMeta(post));
+    main.appendChild(el("p", "chat-text", post.body || ""));
+
+    const actions = el("div", "chat-actions");
+    const replyBtn = el("button", "chat-link", "Reply");
+    replyBtn.type = "button";
+    replyBtn.addEventListener("click", () => {
+      openReplyId = openReplyId === post.id ? null : post.id;
+      replyDraft.postId = openReplyId;
+      replyDraft.text = "";
+      renderChat();
+    });
+    actions.appendChild(replyBtn);
+
+    if (post.authorId === currentUser.uid || isStaff) {
+      const del = el("button", "chat-link danger", "Delete");
+      del.type = "button";
+      del.title = "Delete this message";
+      del.addEventListener("click", () => deleteChatMessage(post, del));
+      actions.appendChild(del);
+    }
+    main.appendChild(actions);
+
+    // Replies to this post, oldest first.
+    const kids = replies.filter((r) => r.parentId === post.id);
+    kids.sort((a, b) => tsNewest(a.createdAt) - tsNewest(b.createdAt));
+    if (kids.length) {
+      const box = el("div", "chat-replies");
+      for (const r of kids) {
+        const row = el("div", "chat-reply");
+        const rAvatar = el("div", "avatar chat-avatar sm");
+        renderAvatar(rAvatar, r.authorAvatar || "", r.authorName || "Member");
+        row.appendChild(rAvatar);
+
+        const rMain = el("div", "chat-main");
+        rMain.appendChild(chatMeta(r));
+        rMain.appendChild(el("p", "chat-text", r.body || ""));
+        if (r.authorId === currentUser.uid || isStaff) {
+          const rActions = el("div", "chat-actions");
+          const rDel = el("button", "chat-link danger", "Delete");
+          rDel.type = "button";
+          rDel.title = "Delete this reply";
+          rDel.addEventListener("click", () => deleteChatMessage(r, rDel));
+          rActions.appendChild(rDel);
+          rMain.appendChild(rActions);
+        }
+        row.appendChild(rMain);
+        box.appendChild(row);
+      }
+      main.appendChild(box);
+    }
+
+    // Inline reply box under the post.
+    if (openReplyId === post.id) {
+      const form = el("form", "chat-reply-form");
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 1000;
+      input.placeholder = "Reply to " + (post.authorName || "Member") + "...";
+      input.setAttribute("aria-label", "Reply to " + (post.authorName || "Member"));
+      input.value = replyDraft.postId === post.id ? replyDraft.text : "";
+      input.addEventListener("input", () => {
+        replyDraft.postId = post.id;
+        replyDraft.text = input.value;
+      });
+      const send = el("button", "btn btn-primary btn-sm", "Send");
+      send.type = "submit";
+      const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => {
+        openReplyId = null;
+        replyDraft.postId = null;
+        replyDraft.text = "";
+        renderChat();
+      });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) {
+          input.focus();
+          return;
+        }
+        send.disabled = true;
+        try {
+          await addDoc(collection(db, "chat"), {
+            authorId: currentUser.uid,
+            authorName: profile.displayName || currentUser.email,
+            authorAvatar: profile.avatar || "",
+            authorRole: profile.role || "member",
+            body: text,
+            parentId: post.id,
+            createdAt: serverTimestamp()
+          });
+          openReplyId = null;
+          replyDraft.postId = null;
+          replyDraft.text = "";
+          renderChat();
+        } catch (err) {
+          console.error(err);
+          toast("Could not send the reply. Try again.");
+          send.disabled = false;
+        }
+      });
+      form.appendChild(input);
+      form.appendChild(send);
+      form.appendChild(cancel);
+      main.appendChild(form);
+    }
+
+    card.appendChild(main);
+    list.appendChild(card);
+  }
+
+  // Keep the cursor in the open reply box after the chat redraws.
+  if (openReplyId) {
+    const box = list.querySelector(".chat-reply-form input");
+    if (box && document.activeElement !== box) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+  }
+}
+
+async function deleteChatMessage(msg, btn) {
+  if (!window.confirm("Delete this message? This cannot be undone.")) return;
+  if (btn) btn.disabled = true;
+  try {
+    // When staff delete a post, its replies go too.
+    if (!msg.parentId && isStaff) {
+      const kids = await getDocs(query(collection(db, "chat"), where("parentId", "==", msg.id)));
+      for (const k of kids.docs) await deleteDoc(k.ref);
+    }
+    await deleteDoc(doc(db, "chat", msg.id));
+    if (openReplyId === msg.id) {
+      openReplyId = null;
+      replyDraft.postId = null;
+      replyDraft.text = "";
+      renderChat();
+    }
+    toast("Message deleted.");
+  } catch (err) {
+    console.error(err);
+    if (btn) btn.disabled = false;
+    toast("Could not delete the message. Please try again later.");
+  }
+}
+
+$("chatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser) return;
+  const body = $("chatBody").value.trim();
+  const msg = $("chatMsg");
+  const btn = $("chatSendBtn");
+  if (!body) return showMsg(msg, "Write a message first.", "error");
+
+  btn.disabled = true;
+  showMsg(msg, "Sending...", "info");
+  try {
+    await addDoc(collection(db, "chat"), {
+      authorId: currentUser.uid,
+      authorName: profile.displayName || currentUser.email,
+      authorAvatar: profile.avatar || "",
+      authorRole: profile.role || "member",
+      body,
+      parentId: "",
+      createdAt: serverTimestamp()
+    });
+    $("chatBody").value = "";
+    showMsg(msg, "", "");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not send the message. Try again.", "error");
   } finally {
     btn.disabled = false;
   }

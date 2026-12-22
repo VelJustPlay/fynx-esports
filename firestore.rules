@@ -159,6 +159,36 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Team chat: every signed-in member reads all messages and replies.
+    // A member writes only as themselves. A member deletes only the own messages; staff delete any.
+    // Messages cannot be edited. parentId is '' for a post, or the id of the post being replied to.
+    match /chat/{msgId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 2000
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() > 1
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.get('authorAvatar', '') is string
+        && request.resource.data.get('authorAvatar', '').size() < 200000
+        && request.resource.data.get('authorRole', 'member') is string
+        && request.resource.data.get('authorRole', 'member').size() <= 12
+        && request.resource.data.parentId is string
+        && request.resource.data.parentId.size() < 100
+        && (request.resource.data.parentId == ''
+            || exists(/databases/$(database)/documents/chat/$(request.resource.data.parentId)))
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorAvatar', 'authorRole', 'body', 'parentId', 'createdAt']);
+
+      allow update: if false;
+
+      allow delete: if signedIn()
+        && (resource.data.authorId == request.auth.uid || isStaff());
+    }
+
     // Tickets: members see their own tickets. Owner, Admin and Moderator see all tickets.
     match /tickets/{ticketId} {
       function ticketData() {

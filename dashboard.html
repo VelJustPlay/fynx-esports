@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222c">
+  <link rel="stylesheet" href="css/style.css?v=20261222d">
 </head>
 <body>
   <header class="site-header">
@@ -44,6 +44,29 @@
       <div class="notice verify-notice hidden" id="verifyNotice">
         <span>Please verify your email. Open the link we sent to your inbox.</span>
         <button class="btn btn-ghost btn-sm" id="resendVerifyBtn" type="button">Resend email</button>
+      </div>
+
+      <!-- Team chat: all members can write and reply -->
+      <div class="panel rise chat-panel" id="chatPanel">
+        <div class="chat-head">
+          <div>
+            <h2>Team chat</h2>
+            <p class="hint">Talk with all FYNX members. Everyone logged in can read this chat.</p>
+          </div>
+        </div>
+        <form class="chat-form" id="chatForm" novalidate>
+          <div class="chat-compose">
+            <div class="avatar chat-me" id="chatMe" aria-hidden="true">?</div>
+            <textarea id="chatBody" maxlength="1000" rows="2" placeholder="Write a message for everyone..." aria-label="Chat message"></textarea>
+          </div>
+          <div class="chat-form-foot">
+            <span class="form-msg" id="chatMsg" role="alert"></span>
+            <button class="btn btn-primary btn-sm" id="chatSendBtn" type="submit">Send</button>
+          </div>
+        </form>
+        <div class="chat-list" id="chatList">
+          <p class="empty">Loading chat...</p>
+        </div>
       </div>
 
       <!-- Manage members (Owner and Admin): small bar, opens on click -->
@@ -240,6 +263,6 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script type="module" src="js/dashboard.js?v=20261222c"></script>
+  <script type="module" src="js/dashboard.js?v=20261222d"></script>
 </body>
 </html>
