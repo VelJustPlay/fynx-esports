@@ -263,13 +263,23 @@ $("logoutLink").addEventListener("click", (e) => {
 });
 
 /* ---------- Member roles (Owner and Admin) ---------- */
+let membersCache = [];
+
+// Sorting order for the member list: Owner first, then down to Member, then by name.
+const ROLE_RANK = { owner: 0, admin: 1, moderator: 2, "vip+": 3, vip: 4, member: 5 };
+
 async function loadMembers() {
   const list = $("memberList");
   try {
     const snap = await getDocs(collection(db, "users"));
-    const users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    users.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
-    renderMembers(users);
+    membersCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    membersCache.sort((a, b) => {
+      const ra = ROLE_RANK[a.role] ?? 9;
+      const rb = ROLE_RANK[b.role] ?? 9;
+      if (ra !== rb) return ra - rb;
+      return String(a.displayName || "").localeCompare(String(b.displayName || ""), undefined, { sensitivity: "base" });
+    });
+    renderMembers();
   } catch (err) {
     console.error(err);
     list.innerHTML = "";
@@ -283,11 +293,36 @@ function assignableRoles(target, myRole) {
   return ROLE_OPTIONS.filter((r) => r !== "admin");
 }
 
-function renderMembers(users) {
+// Search by member code (with or without 0x), display name or email.
+function memberMatches(u, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  const code = String(u.memberNo || "").toLowerCase();
+  const qCode = q.replace(/^0x/, "").replace(/[\s-]/g, "");
+  if (qCode && code.includes(qCode)) return true;
+  if (String(u.displayName || "").toLowerCase().includes(q)) return true;
+  if (String(u.email || "").toLowerCase().includes(q)) return true;
+  return false;
+}
+
+function renderMembers() {
   const list = $("memberList");
+  const query = $("memberSearch") ? $("memberSearch").value : "";
+  const users = membersCache.filter((u) => memberMatches(u, query));
+
+  const hint = $("membersHint");
+  if (hint) {
+    const n = membersCache.length;
+    hint.textContent = `${n} ${n === 1 ? "account" : "accounts"}. Pick a role, or search by member code, name or email.`;
+  }
+
   list.innerHTML = "";
-  if (!users.length) {
+  if (!membersCache.length) {
     list.appendChild(el("p", "empty", "No members yet."));
+    return;
+  }
+  if (!users.length) {
+    list.appendChild(el("p", "empty", `No member matches "${query.trim()}".`));
     return;
   }
 
@@ -295,22 +330,43 @@ function renderMembers(users) {
     const currentRole = ROLE_INFO[u.role] ? u.role : "member";
     const row = el("div", "member-row" + (u.id === currentUser.uid ? " self" : ""));
 
+    // Top line: avatar, name, email and the role badge.
+    const top = el("div", "member-top");
     const avatar = el("div", "avatar");
     renderAvatar(avatar, u.avatar || "", u.displayName || u.email || "?");
-    row.appendChild(avatar);
+    top.appendChild(avatar);
 
     const info = el("div", "member-info");
-    info.appendChild(el("strong", "", u.displayName || "Member"));
-    info.appendChild(el("span", "", `${roleInfo(u.role).badge} · 0x${u.memberNo || "--------"}`));
-    info.appendChild(el("span", "", u.email || ""));
-    const lastMs = tsMillis(u.lastLoginAt);
-    const joinedMs = tsMillis(u.createdAt);
-    const dates = [];
-    if (lastMs) dates.push("Last login " + formatDate(lastMs));
-    if (joinedMs) dates.push("Joined " + formatDate(joinedMs));
-    if (dates.length) info.appendChild(el("span", "", dates.join(" · ")));
-    row.appendChild(info);
+    info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
+    info.appendChild(el("span", "", u.email || "No email"));
+    top.appendChild(info);
+    top.appendChild(el("span", "badge badge-" + roleInfo(u.role).cls, roleInfo(u.role).badge));
+    row.appendChild(top);
 
+    // Facts: member pass, last login, join date.
+    const meta = el("div", "member-meta");
+    const passItem = el("span");
+    passItem.appendChild(el("b", "", "Pass"));
+    passItem.appendChild(el("span", "member-code", "0x" + (u.memberNo || "--------")));
+    meta.appendChild(passItem);
+
+    const lastMs = tsMillis(u.lastLoginAt);
+    const lastItem = el("span");
+    lastItem.appendChild(el("b", "", "Last login"));
+    lastItem.appendChild(document.createTextNode(lastMs ? formatDate(lastMs) : "Not seen yet"));
+    meta.appendChild(lastItem);
+
+    const joinedMs = tsMillis(u.createdAt);
+    if (joinedMs) {
+      const joinedItem = el("span");
+      joinedItem.appendChild(el("b", "", "Joined"));
+      joinedItem.appendChild(document.createTextNode(formatDate(joinedMs)));
+      meta.appendChild(joinedItem);
+    }
+    row.appendChild(meta);
+
+    // Controls: role select, plus Remove for the Owner.
+    const controls = el("div", "member-controls");
     const select = document.createElement("select");
     select.setAttribute("aria-label", "Role for " + (u.displayName || "member"));
     const allowed = assignableRoles(u, profile.role);
@@ -340,21 +396,32 @@ function renderMembers(users) {
       }
       await loadMembers();
     });
+    controls.appendChild(select);
 
-    row.appendChild(select);
-
-    // The Owner can remove any other account.
     if (profile.role === "owner" && u.id !== currentUser.uid) {
       const delBtn = el("button", "btn btn-danger btn-sm member-delete", "Remove");
       delBtn.type = "button";
       delBtn.title = "Delete this account and block its login";
       delBtn.addEventListener("click", () => removeMember(u, delBtn));
-      row.appendChild(delBtn);
+      controls.appendChild(delBtn);
     }
 
+    row.appendChild(controls);
     list.appendChild(row);
   }
 }
+
+// Search box: filter while typing and on the Search button.
+(function initMemberSearch() {
+  const form = $("memberSearchForm");
+  const input = $("memberSearch");
+  if (!form || !input) return;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    renderMembers();
+  });
+  input.addEventListener("input", () => renderMembers());
+})();
 
 // Owner removes another member: delete the profile, tickets and replies now, then block the login.
 async function removeMember(u, btn) {
@@ -616,6 +683,9 @@ async function loadTickets() {
     }
     tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     tickets.sort((a, b) => tsNewest(b.updatedAt || b.createdAt) - tsNewest(a.updatedAt || a.createdAt));
+    $("ticketsTitle").textContent = isStaff
+      ? `All tickets (${tickets.length})`
+      : `Your tickets (${tickets.length})`;
     renderTicketList();
   } catch (err) {
     console.error(err);
@@ -628,7 +698,7 @@ function renderTicketList() {
   const list = $("ticketList");
   list.innerHTML = "";
   if (!tickets.length) {
-    list.appendChild(el("p", "empty", isStaff ? "No tickets yet." : "You have no tickets yet. Open one to contact the team."));
+    list.appendChild(el("p", "empty", isStaff ? "No tickets yet. Tickets from all members appear here." : "You have no tickets yet. Open one to contact the team."));
     return;
   }
   for (const t of tickets) {

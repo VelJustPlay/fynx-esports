@@ -88,7 +88,11 @@
           <!-- Manage members (Owner and Admin) -->
           <div class="panel rise hidden" id="membersPanel">
             <h2>Manage members</h2>
-            <p class="hint" style="margin-bottom: 14px;">Pick a role for a member. The change saves at once and gives that member a new pass.</p>
+            <p class="hint" id="membersHint" style="margin-bottom: 12px;">Pick a role for a member. The change saves at once.</p>
+            <form class="member-search" id="memberSearchForm" role="search">
+              <input id="memberSearch" type="search" placeholder="Member code (0x...), name or email" autocomplete="off" aria-label="Search members">
+              <button class="btn btn-primary btn-sm" type="submit">Search</button>
+            </form>
             <div class="member-list" id="memberList">
               <p class="empty">Loading...</p>
             </div>
@@ -123,7 +127,7 @@
 
           <!-- Ticket list -->
           <div class="panel rise">
-            <h2>Your tickets</h2>
+            <h2 id="ticketsTitle">Your tickets</h2>
             <div class="ticket-list" id="ticketList">
               <p class="empty">Loading...</p>
             </div>
