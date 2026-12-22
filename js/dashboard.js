@@ -1215,6 +1215,15 @@ function renderChat() {
   const replies = chatMessages.filter((m) => m.parentId);
   posts.sort((a, b) => tsNewest(b.createdAt) - tsNewest(a.createdAt));
 
+  // Count on the small bar stays live, also while the chat is closed.
+  const count = $("chatCount");
+  if (count) {
+    const n = chatMessages.length;
+    count.textContent = n
+      ? `${n} ${n === 1 ? "message" : "messages"} · chat with all FYNX members`
+      : "Open to chat with all FYNX members";
+  }
+
   list.innerHTML = "";
   if (!posts.length) {
     list.appendChild(el("p", "empty", "No messages yet. Say hello to the team!"));
@@ -1374,6 +1383,19 @@ async function deleteChatMessage(msg, btn) {
     toast("Could not delete the message. Please try again later.");
   }
 }
+
+// The Team chat panel starts small and opens on click.
+(function initChatToggle() {
+  const btn = $("chatToggle");
+  const body = $("chatBodyWrap");
+  const label = $("chatToggleLabel");
+  if (!btn || !body) return;
+  btn.addEventListener("click", () => {
+    const open = body.classList.toggle("hidden") === false;
+    btn.setAttribute("aria-expanded", String(open));
+    if (label) label.textContent = open ? "Close" : "Open";
+  });
+})();
 
 $("chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
