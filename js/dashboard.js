@@ -425,12 +425,12 @@ function renderMembers() {
 (function initMembersToggle() {
   const btn = $("membersToggle");
   const body = $("membersBody");
-  const action = $("membersToggleAction");
+  const label = $("membersToggleLabel");
   if (!btn || !body) return;
   btn.addEventListener("click", () => {
     const open = body.classList.toggle("hidden") === false;
     btn.setAttribute("aria-expanded", String(open));
-    if (action) action.textContent = open ? "Close" : "Open";
+    if (label) label.textContent = open ? "Close" : "Open";
   });
 })();
 

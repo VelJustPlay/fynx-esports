@@ -44,11 +44,17 @@
       <!-- Manage members (Owner and Admin): small bar, opens on click -->
       <div class="panel rise hidden members-panel" id="membersPanel">
         <button class="members-toggle" id="membersToggle" type="button" aria-expanded="false" aria-controls="membersBody">
+          <span class="members-toggle-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
           <span class="members-toggle-text">
             <strong>Manage members</strong>
             <span class="hint" id="membersCount">Open to see accounts and roles</span>
           </span>
-          <span class="members-toggle-action" id="membersToggleAction">Open</span>
+          <span class="members-toggle-action">
+            <span id="membersToggleLabel">Open</span>
+            <svg class="chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </span>
         </button>
 
         <div class="members-body hidden" id="membersBody">
