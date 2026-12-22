@@ -44,6 +44,7 @@ let mode = "login"; // "login" | "register"
 let registering = false;
 let verifyUser = null;
 let resendTimer = null;
+let sendingVerify = false;
 
 /* ---------- Safety limits ---------- */
 const LOGIN_MAX_TRIES = 4;
@@ -228,7 +229,7 @@ function stopResendTimer() {
   }
 }
 
-function showVerifyPanel(user) {
+function showVerifyPanel(user, autoSend = false) {
   const showing = !verifyCard.classList.contains("hidden");
   const sameUser = showing && verifyUser && verifyUser.uid === user.uid;
   verifyUser = user;
@@ -241,6 +242,8 @@ function showVerifyPanel(user) {
   verifyCard.classList.remove("hidden");
   setVerifyMessage("", "");
   updateResendButton();
+  // Login or page load of an unverified account: send a fresh link when the wait is over.
+  if (autoSend && resendWait(user.uid) <= 0) sendVerifyLink(user, true);
 }
 
 function showAuthCard() {
@@ -350,8 +353,37 @@ if (!isConfigured) {
       location.href = "dashboard.html";
       return;
     }
-    showVerifyPanel(user);
+    showVerifyPanel(user, true);
   });
+}
+
+function verifyErrorText(err) {
+  const code = err && err.code ? String(err.code) : "";
+  if (code === "auth/too-many-requests") return "Too many emails sent. Wait before you try again.";
+  if (code === "auth/network-request-failed") return "Network error. Check your connection and try again.";
+  if (code === "auth/unauthorized-continue-uri") return "Could not send the email. Press Send a new link.";
+  return "Could not send the email. Press Send a new link.";
+}
+
+// Send a new confirmation link. The cooldown stops too many emails.
+async function sendVerifyLink(user, quiet = false) {
+  if (!user || sendingVerify) return;
+  sendingVerify = true;
+  if (hasVerifyPanel && !quiet) {
+    verifyResendBtn.disabled = true;
+    setVerifyMessage("Sending a new link...", "info");
+  }
+  try {
+    await sendEmailVerification(user);
+    setCooldown(resendKey(user.uid), RESEND_COOLDOWN_MS);
+    if (hasVerifyPanel) setVerifyMessage("A new link is on the way. Check your inbox and spam folder.", "ok");
+  } catch (err) {
+    console.error("Verification email failed:", err);
+    if (err && err.code === "auth/too-many-requests") setCooldown(resendKey(user.uid), RESEND_THROTTLE_MS);
+    if (hasVerifyPanel) setVerifyMessage(verifyErrorText(err), "error");
+  }
+  sendingVerify = false;
+  updateResendButton();
 }
 
 /* ---------- Verify screen buttons ---------- */
@@ -391,22 +423,7 @@ if (hasVerifyPanel) verifyResendBtn.addEventListener("click", async () => {
     setVerifyMessage(`Wait ${formatWait(wait)} before you send a new link.`, "error");
     return;
   }
-  verifyResendBtn.disabled = true;
-  setVerifyMessage("Sending a new link...", "info");
-  try {
-    await sendEmailVerification(user);
-    setCooldown(resendKey(user.uid), RESEND_COOLDOWN_MS);
-    setVerifyMessage("A new link is on the way. Check your inbox and spam folder.", "ok");
-  } catch (err) {
-    console.error(err);
-    if (err && err.code === "auth/too-many-requests") {
-      setCooldown(resendKey(user.uid), RESEND_THROTTLE_MS);
-      setVerifyMessage("Too many emails sent. Wait before you try again.", "error");
-    } else {
-      setVerifyMessage("Could not send the email. Try again later.", "error");
-    }
-  }
-  updateResendButton();
+  await sendVerifyLink(user);
 });
 
 if (hasVerifyPanel) verifyLogoutLink.addEventListener("click", async (e) => {
@@ -566,18 +583,21 @@ form.addEventListener("submit", async (e) => {
       console.error("Display name update failed:", err);
     }
     let sent = true;
+    let sendErrText = "";
     try {
       await sendEmailVerification(cred.user);
       setCooldown(resendKey(cred.user.uid), RESEND_COOLDOWN_MS);
     } catch (err) {
       console.error("Verification email failed:", err);
       sent = false;
+      sendErrText = verifyErrorText(err);
+      if (err && err.code === "auth/too-many-requests") setCooldown(resendKey(cred.user.uid), RESEND_THROTTLE_MS);
     }
     registering = false;
     submitBtn.disabled = false;
     if (hasVerifyPanel) {
       showVerifyPanel(cred.user);
-      if (!sent) setVerifyMessage("We could not send the email. Press Send a new link.", "error");
+      if (!sent) setVerifyMessage(sendErrText, "error");
     } else {
       // Cached older page: sign out and ask to reload, so the verify screen can open.
       try {
