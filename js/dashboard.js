@@ -472,7 +472,12 @@ function renderMembers() {
     who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
-    info.appendChild(el("span", "", u.email || "No email"));
+    if (canManageRoles) {
+      info.appendChild(el("span", "", u.email || "No email"));
+    } else {
+      const roleBadge = el("span", "badge badge-" + roleInfo(currentRole).cls + " member-role", roleInfo(currentRole).badge);
+      info.appendChild(roleBadge);
+    }
     who.appendChild(info);
     row.appendChild(who);
 
@@ -489,33 +494,18 @@ function renderMembers() {
       }
     });
 
-    // Pass code.
-    const passCell = el("div", "member-cell");
-    passCell.appendChild(el("span", "cell-label", "Pass"));
-    passCell.appendChild(el("span", "member-code", "0x" + (u.memberNo || "--------")));
-    row.appendChild(passCell);
-
-    // Last login.
-    const lastMs = tsMillis(u.lastLoginAt);
-    const lastCell = el("div", "member-cell");
-    lastCell.appendChild(el("span", "cell-label", "Last login"));
-    lastCell.appendChild(el("span", "", lastMs ? formatDate(lastMs) : "Not seen yet"));
-    row.appendChild(lastCell);
-
-    // Join date.
-    const joinedMs = tsMillis(u.createdAt);
-    const joinedCell = el("div", "member-cell");
-    joinedCell.appendChild(el("span", "cell-label", "Joined"));
-    joinedCell.appendChild(el("span", "", joinedMs ? formatDate(joinedMs) : "—"));
-    row.appendChild(joinedCell);
-
-    // Controls: role dropdown and Remove for the Owner/Admin. Other members get a View button.
+    // Controls: Message and View profile for all. Role dropdown and Remove for Owner/Admin.
     const controls = el("div", "member-controls");
+    const msgBtn = el("button", "btn btn-ghost btn-sm", "Message");
+    msgBtn.type = "button";
+    msgBtn.title = "Write a message for this member in the team chat";
+    msgBtn.addEventListener("click", () => messageMember(u));
+    controls.appendChild(msgBtn);
+    const viewBtn = el("button", "btn btn-ghost btn-sm", "View profile");
+    viewBtn.type = "button";
+    viewBtn.addEventListener("click", () => openProfileModal(u));
+    controls.appendChild(viewBtn);
     if (!canManageRoles) {
-      const viewBtn = el("button", "btn btn-ghost btn-sm", "View profile");
-      viewBtn.type = "button";
-      viewBtn.addEventListener("click", () => openProfileModal(u));
-      controls.appendChild(viewBtn);
       row.appendChild(controls);
       list.appendChild(row);
       continue;
@@ -592,6 +582,32 @@ function renderMembers() {
     row.appendChild(controls);
     list.appendChild(row);
   }
+}
+
+// Open the team chat and start a message with @name.
+function messageMember(u) {
+  const body = $("chatBodyWrap");
+  const input = $("chatBody");
+  if (!body || !input) return;
+  if (body.classList.contains("hidden")) {
+    body.classList.remove("hidden");
+    const toggle = $("chatToggle");
+    const label = $("chatToggleLabel");
+    if (toggle) toggle.setAttribute("aria-expanded", "true");
+    if (label) label.textContent = "Close";
+  }
+  markChatSeen(true);
+  const mention = "@" + String(u.displayName || "Member") + " ";
+  const cur = input.value;
+  input.value = (cur && !cur.endsWith(" ") ? cur + " " : cur) + mention;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  const panel = $("chatPanel");
+  if (panel) {
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+  toast("Write your message for " + (u.displayName || "this member") + " in the team chat.");
 }
 
 // Search box: filter while typing and on the Search button.
