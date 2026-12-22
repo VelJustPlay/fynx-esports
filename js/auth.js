@@ -13,6 +13,37 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 
+/* ---------- Log out every browser once after a release ---------- */
+// Increase SESSION_VERSION to log out all members on every browser one time.
+const SESSION_VERSION = "20261222-1";
+const SESSION_KEY = "fynxSessionVersion";
+
+function isOldSession() {
+  try {
+    return window.localStorage.getItem(SESSION_KEY) !== SESSION_VERSION;
+  } catch (err) {
+    return false;
+  }
+}
+
+function markSessionCurrent() {
+  try {
+    window.localStorage.setItem(SESSION_KEY, SESSION_VERSION);
+  } catch (err) {
+    // Browser storage can be off. Nothing to save.
+  }
+}
+
+async function resetOldSessions() {
+  if (!isConfigured || !isOldSession()) return;
+  markSessionCurrent();
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error("Session reset failed:", err);
+  }
+}
+
 const $ = (id) => document.getElementById(id);
 
 const tabLogin = $("tabLogin");
@@ -327,9 +358,13 @@ if (!isConfigured) {
   $("configNotice").classList.remove("hidden");
   submitBtn.disabled = true;
 } else {
+  // A session reset logs out every browser once after a release.
+  const sessionReady = resetOldSessions();
   // Signed in with a verified email: open the dashboard.
   // Signed in without a verified email: show the verify screen (no access to the site).
   onAuthStateChanged(auth, async (user) => {
+    await sessionReady;
+    user = auth.currentUser;
     if (registering) return;
     if (!hasVerifyPanel) {
       // Cached older page: keep the login form usable.

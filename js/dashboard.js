@@ -10,6 +10,27 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { allocateMemberNo } from "./pass.js";
 
+/* ---------- Log out every browser once after a release ---------- */
+// Increase SESSION_VERSION to log out all members on every browser one time.
+const SESSION_VERSION = "20261222-1";
+const SESSION_KEY = "fynxSessionVersion";
+
+function isOldSession() {
+  try {
+    return window.localStorage.getItem(SESSION_KEY) !== SESSION_VERSION;
+  } catch (err) {
+    return false;
+  }
+}
+
+function markSessionCurrent() {
+  try {
+    window.localStorage.setItem(SESSION_KEY, SESSION_VERSION);
+  } catch (err) {
+    // Browser storage can be off. Nothing to save.
+  }
+}
+
 const $ = (id) => document.getElementById(id);
 
 let currentUser = null;
@@ -125,6 +146,17 @@ if (!isConfigured) {
   onAuthStateChanged(auth, async (user) => {
     // No login: go to the login page. The dashboard stays hidden.
     if (!user) {
+      location.href = "login.html";
+      return;
+    }
+    // One-time session reset after a release: log out every browser once.
+    if (isOldSession()) {
+      markSessionCurrent();
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.error("Session reset failed:", err);
+      }
       location.href = "login.html";
       return;
     }
