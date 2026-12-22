@@ -65,24 +65,38 @@
           <li><strong>GitHub Pages</strong> (GitHub, Inc.) for website hosting.</li>
           <li><strong>Google Fonts</strong> (Google Ireland Limited / Google LLC) for fonts.</li>
         </ul>
-        <p>These providers can process data outside the European Union, for example in the United States. Where needed, they offer standard data protection clauses for this.</p>
+        <p>These providers can process data outside the European Union, for example in the United States. Where needed, they rely on the EU-US Data Privacy Framework or on standard data protection clauses of the European Commission.</p>
+
+        <h2>Firebase in detail</h2>
+        <p>We use only these Firebase products:</p>
+        <ul>
+          <li><strong>Firebase Authentication:</strong> login with email and password, email verification links and password reset links.</li>
+          <li><strong>Cloud Firestore:</strong> the database for profiles, profile photos (stored as small text images), member passes, roles, tickets, replies and block records.</li>
+        </ul>
+        <p>We do not use Firebase Analytics, Crashlytics, Cloud Storage or Firebase Hosting. The website itself is hosted by GitHub Pages.</p>
+        <p><strong>Where data is stored:</strong> Firebase Authentication runs only in Google data centers in the United States. Cloud Firestore stores data in the location that was chosen when the database was created. For data that leaves the European Economic Area (EEA), Google uses the EU-US Data Privacy Framework and standard data protection clauses of the European Commission.</p>
+        <p><strong>Role of Google:</strong> for Firebase, Google acts as our data processor under Art. 28 GDPR. The processing is based on the Firebase Terms of Service, the Firebase Data Processing and Security Terms and the Google Cloud Data Processing Addendum. These terms apply to the Firebase project and need no separate signature. You can read them at <a href="https://firebase.google.com/terms" target="_blank" rel="noopener">firebase.google.com/terms</a>.</p>
+        <p><strong>What Google processes for us:</strong> the account email address, the password in hashed form, the display name, the email verification status, login tokens, the IP address and browser data that occur during login, and all data we store in Cloud Firestore (profile, photo, pass number, role, tickets, replies and block records). Google also sends our verification and password reset emails.</p>
 
         <h2>How long we keep data</h2>
         <ul>
           <li><strong>Account data</strong> is kept while your account exists. When you delete your account, it is deleted right away.</li>
           <li><strong>Tickets and replies</strong> stay until you or the staff delete them, or until you delete your account. Then they are deleted right away.</li>
-          <li><strong>After a member is removed</strong> by the staff, the profile, tickets and replies are deleted at once. A block record with only the account ID stays, so that the account cannot log in again.</li>
-          <li><strong>Member pass record:</strong> we keep the pass number together with the account ID so that a pass number is never given twice. It holds no name and no email address.</li>
+          <li><strong>After a member is removed</strong> by the staff, the profile, tickets and replies are deleted at once.</li>
+          <li><strong>Block records:</strong> after a removal we keep one block record with only the account ID, so that the account cannot log in again. We keep it for as long as the block is needed. The Owner checks the block list once a year and deletes records that are no longer needed.</li>
+          <li><strong>Member pass record:</strong> we keep the pass number together with the account ID and the date it was given, so that a pass number is never given twice. It holds no name and no email address. We keep it for as long as the site runs.</li>
+          <li><strong>Emails:</strong> verification and password reset links are short-lived and handled by Firebase Authentication.</li>
           <li><strong>Server logs</strong> of the providers are kept only for a short time for security.</li>
         </ul>
 
         <h2>Your rights</h2>
         <p>You have the right to get information about your data, to correct it, to delete it, to limit its use, to get a copy of it and to object to its use. You can also complain to a data protection authority.</p>
         <p><strong>Delete your account yourself:</strong> open <strong>Danger zone</strong> in the <a href="dashboard.html">dashboard</a> and click <strong>Delete account</strong>. You confirm with your password. The deletion happens right away, with no waiting time. This deletes your profile, your tickets and your replies.</p>
-        <p>You can also send a deletion or data request through the ticket system.</p>
+        <h2>How to send an access or deletion request</h2>
+        <p>Write a ticket with the category <strong>Site or account problem</strong> and start the title with "Data request". Tell us what you want: information about your data, a copy of your data, a correction or a deletion. Send the request from your account if you still have one, so that we can check that it is really you. We answer within one month, as Art. 12(3) GDPR requires. The request is free of charge.</p>
 
         <h2>Minors</h2>
-        <p>An account is for people aged 16 or older. If you are under 16, you need the permission of your parent or guardian and you may not create an account. We do not knowingly collect data from children under 16. If we learn that a child under 16 made an account, we delete it.</p>
+        <p>Under Art. 8 GDPR, a child below 16 needs the consent of a parent or guardian for online services. That is why an account is only for people aged 16 or older. The register form asks you to confirm this and to accept the Terms and the Privacy Policy. We do not knowingly collect data from children under 16. If we learn that a child under 16 made an account, we delete it.</p>
 
         <h2>Security</h2>
         <ul>
