@@ -82,7 +82,9 @@ function renderAvatar(node, avatar, name) {
 /* ---------- Auth gate ---------- */
 if (!isConfigured) {
   $("configNotice").classList.remove("hidden");
-  $("whoami").textContent = "Firebase is not configured.";
+  $("whoami").textContent = "Not available right now.";
+  $("dashGrid").classList.add("hidden");
+  $("logoutBtn").classList.add("hidden");
 } else {
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -103,7 +105,7 @@ if (!isConfigured) {
         role: "member",
         createdAt: null
       };
-      showMsg($("profileMsg"), "Could not load your profile. Check that the latest firestore.rules are published.", "error");
+      showMsg($("profileMsg"), "Could not load your profile. Please try again later.", "error");
     }
 
     isStaff = profile.role === "admin";
@@ -372,10 +374,8 @@ $("deleteForm").addEventListener("submit", async (e) => {
       showMsg(msg, "Too many tries. Wait a minute and try again.", "error");
     } else if (code === "auth/requires-recent-login") {
       showMsg(msg, "Log out and log in again, then try once more.", "error");
-    } else if (code === "permission-denied") {
-      showMsg(msg, "Firestore blocked the delete. Publish the latest firestore.rules.", "error");
     } else {
-      showMsg(msg, "Could not delete the account. Try again.", "error");
+      showMsg(msg, "Could not delete the account. Please try again later.", "error");
     }
   }
 });
@@ -396,7 +396,7 @@ async function loadTickets() {
   } catch (err) {
     console.error(err);
     list.innerHTML = "";
-    list.appendChild(el("p", "empty", "Could not load tickets. Check your Firestore rules."));
+    list.appendChild(el("p", "empty", "Could not load tickets. Please try again later."));
   }
 }
 
