@@ -94,6 +94,11 @@ if (new URLSearchParams(location.search).has("removed")) {
   setMessage("This account was removed by the site owner.", "error");
 }
 
+// The account check failed on the dashboard. Ask to log in again.
+if (new URLSearchParams(location.search).has("check")) {
+  setMessage("We could not check your account. Please log in again.", "error");
+}
+
 // Show a notice when Firebase config is missing.
 if (!isConfigured) {
   $("configNotice").classList.remove("hidden");

@@ -104,13 +104,22 @@ function renderAvatar(node, avatar, name) {
 }
 
 /* ---------- Auth gate ---------- */
+// When the page comes back from the browser back/forward cache, load it fresh.
+// This makes the login check run again, so no old dashboard stays on screen.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) location.reload();
+});
+
 if (!isConfigured) {
+  $("dashMain").hidden = false;
   $("configNotice").classList.remove("hidden");
   $("whoami").textContent = "Not available right now.";
   $("dashGrid").classList.add("hidden");
+  $("chatPanel").classList.add("hidden");
   $("logoutBtn").classList.add("hidden");
 } else {
   onAuthStateChanged(auth, async (user) => {
+    // No login: go to the login page. The dashboard stays hidden.
     if (!user) {
       location.href = "login.html";
       return;
@@ -118,6 +127,7 @@ if (!isConfigured) {
     currentUser = user;
 
     // A member removed by the Owner cannot use the site.
+    // If the check fails, stop here (fail closed) and ask the member to log in again.
     try {
       const removedSnap = await getDoc(doc(db, "removed", user.uid));
       if (removedSnap.exists()) {
@@ -127,6 +137,9 @@ if (!isConfigured) {
       }
     } catch (err) {
       console.error("Removed check failed:", err);
+      try { await signOut(auth); } catch (e) { console.error(e); }
+      location.href = "login.html?check=1";
+      return;
     }
 
     try {
@@ -143,6 +156,9 @@ if (!isConfigured) {
       };
       showMsg($("profileMsg"), "Could not load your profile. Please try again later.", "error");
     }
+
+    // The login is checked and the profile is loaded: show the dashboard now.
+    $("dashMain").hidden = false;
 
     applyRole();
     renderHeader();

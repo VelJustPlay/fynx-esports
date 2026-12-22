@@ -6,6 +6,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // An active member: signed in, and not removed by the Owner.
+    // A removed member cannot read or write any data, even with a valid login token.
+    function activeUser() {
+      return signedIn()
+        && !exists(/databases/$(database)/documents/removed/$(request.auth.uid));
+    }
+
     function userPath(uid) {
       return /databases/$(database)/documents/users/$(uid);
     }
@@ -20,7 +27,7 @@ service cloud.firestore {
 
     // Roles: owner, admin, moderator, vip+, vip, member
     function myRole() {
-      return signedIn() && exists(userPath(request.auth.uid))
+      return activeUser() && exists(userPath(request.auth.uid))
         ? get(userPath(request.auth.uid)).data.role
         : '';
     }
@@ -67,9 +74,9 @@ service cloud.firestore {
       }
 
       // A member reads the own profile. Owner and Admin read all profiles (for role management).
-      allow read: if signedIn() && (isSelf() || canManageRoles());
+      allow read: if activeUser() && (isSelf() || canManageRoles());
 
-      allow create: if signedIn()
+      allow create: if activeUser()
         && isSelf()
         && request.resource.data.keys().hasOnly(['displayName', 'email', 'role', 'createdAt', 'memberNo', 'avatar'])
         && request.resource.data.email == request.auth.token.email
@@ -80,7 +87,7 @@ service cloud.firestore {
 
       // 1) Own edits: display name, avatar, and the first member pass.
       //    The role changes only when the first account claims Owner.
-      allow update: if signedIn()
+      allow update: if activeUser()
         && isSelf()
         && validProfile()
         && request.resource.data.email == resource.data.email
@@ -98,7 +105,7 @@ service cloud.firestore {
 
       // 2) Owner and Admin give roles to other members.
       //    Admin cannot touch Owner or Admin accounts, and nobody can give the Owner role.
-      allow update: if signedIn()
+      allow update: if activeUser()
         && canManageRoles()
         && !isSelf()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
@@ -108,14 +115,14 @@ service cloud.firestore {
 
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).
-      allow delete: if signedIn() && (isSelf() || isOwner());
+      allow delete: if activeUser() && (isSelf() || isOwner());
     }
 
     // Member passes: created once, never changed and never deleted.
     // The number stays taken after an account is deleted.
     match /passes/{code} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if activeUser();
+      allow create: if activeUser()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
       allow update, delete: if false;
@@ -124,13 +131,13 @@ service cloud.firestore {
     // Counter for new member pass numbers. It only goes up.
     // It can skip a few numbers that already have a pass document.
     match /meta/counter {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if activeUser();
+      allow create: if activeUser()
         && request.resource.data.keys().hasOnly(['last'])
         && request.resource.data.last is int
         && request.resource.data.last >= 1
         && request.resource.data.last <= 1000;
-      allow update: if signedIn()
+      allow update: if activeUser()
         && request.resource.data.keys().hasOnly(['last'])
         && request.resource.data.last is int
         && request.resource.data.last > resource.data.last
@@ -141,30 +148,30 @@ service cloud.firestore {
     // The first account that opens the dashboard becomes the Owner. Written once, never changed.
     // When the Owner deletes the own account, the Owner spot is freed so the next account can claim it.
     match /meta/owner {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if activeUser();
+      allow create: if activeUser()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'email', 'createdAt']);
       allow update: if false;
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if activeUser() && resource.data.uid == request.auth.uid;
     }
 
     // Removed members: the Owner writes one record to block that login.
     // The removed member can read the own record (to see the block message).
     match /removed/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow read: if activeUser() && (request.auth.uid == uid || isOwner());
       allow create: if isOwner()
         && request.resource.data.keys().hasOnly(['at', 'by'])
         && request.resource.data.by == request.auth.uid;
       allow update, delete: if false;
     }
 
-    // Broadcast: the latest news, shown in the dashboard. Every signed-in member reads it.
+    // Broadcast: the latest news, shown in the dashboard. Every active member reads it.
     // Only the Owner and Admin write or delete it.
     match /broadcasts/{bId} {
-      allow read: if signedIn();
+      allow read: if activeUser();
 
-      allow create, update: if signedIn()
+      allow create, update: if activeUser()
         && canManageRoles()
         && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorRole', 'body', 'createdAt'])
         && request.resource.data.authorId == request.auth.uid
@@ -176,16 +183,16 @@ service cloud.firestore {
         && request.resource.data.body.size() > 0
         && request.resource.data.body.size() <= 300;
 
-      allow delete: if signedIn() && canManageRoles();
+      allow delete: if activeUser() && canManageRoles();
     }
 
-    // Team chat: every signed-in member reads all messages and replies.
+    // Team chat: every active member reads all messages and replies.
     // A member writes only as themselves. A member deletes only the own messages; staff delete any.
     // Messages cannot be edited. parentId is '' for a post, or the id of the post being replied to.
     match /chat/{msgId} {
-      allow read: if signedIn();
+      allow read: if activeUser();
 
-      allow create: if signedIn()
+      allow create: if activeUser()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.body is string
         && request.resource.data.body.size() > 0
@@ -205,7 +212,7 @@ service cloud.firestore {
 
       allow update: if false;
 
-      allow delete: if signedIn()
+      allow delete: if activeUser()
         && (resource.data.authorId == request.auth.uid || isStaff());
     }
 
@@ -219,28 +226,28 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
       }
 
-      allow read: if signedIn() && (resource.data.authorId == request.auth.uid || isStaff());
+      allow read: if activeUser() && (resource.data.authorId == request.auth.uid || isStaff());
 
-      allow create: if signedIn()
+      allow create: if activeUser()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.status == 'open'
         && ticketFields();
 
-      allow update: if signedIn()
+      allow update: if activeUser()
         && (resource.data.authorId == request.auth.uid || isStaff())
         && request.resource.data.authorId == resource.data.authorId
         && ticketFields();
 
       // Staff can delete any ticket. A member can delete the own tickets (used on account delete).
-      allow delete: if signedIn()
+      allow delete: if activeUser()
         && (resource.data.authorId == request.auth.uid || isStaff());
 
       // Replies: the ticket owner and staff can read and write replies.
       match /replies/{replyId} {
-        allow read: if signedIn() && (ticketData().authorId == request.auth.uid || isStaff());
+        allow read: if activeUser() && (ticketData().authorId == request.auth.uid || isStaff());
 
         // getAfter() is needed here: the first reply is saved in the same batch as the new ticket.
-        allow create: if signedIn()
+        allow create: if activeUser()
           && request.resource.data.authorId == request.auth.uid
           && (isStaff()
               || (existsAfter(/databases/$(database)/documents/tickets/$(ticketId))
@@ -252,7 +259,7 @@ service cloud.firestore {
         // A member can delete the own messages. Staff can delete any message.
         // The ticket owner can also clean up replies when the own account or ticket is deleted.
         // Messages cannot be edited.
-        allow delete: if signedIn()
+        allow delete: if activeUser()
           && (isStaff() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
 
         allow update: if false;
