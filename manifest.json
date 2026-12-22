@@ -1,4 +1,6 @@
+
 {
+  "id": "./",
   "name": "FYNX Esports",
   "short_name": "FYNX",
   "description": "Official team site of FYNX Esports.",
@@ -10,20 +12,20 @@
   "background_color": "#10101a",
   "icons": [
     {
-      "src": "assets/icon-192.png",
+      "src": "./assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icon-512.png",
+      "src": "./assets/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon.png",
-      "sizes": "1254x1254",
       "type": "image/png",
       "purpose": "any"
     }
