@@ -5,7 +5,7 @@ import {
   EmailAuthProvider, reauthenticateWithCredential
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
+  collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
   query, where, serverTimestamp, runTransaction, writeBatch
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { allocateMemberNo } from "./pass.js";
@@ -108,6 +108,18 @@ if (!isConfigured) {
     }
     currentUser = user;
 
+    // A member removed by the Owner cannot use the site.
+    try {
+      const removedSnap = await getDoc(doc(db, "removed", user.uid));
+      if (removedSnap.exists()) {
+        await signOut(auth);
+        location.href = "login.html?removed=1";
+        return;
+      }
+    } catch (err) {
+      console.error("Removed check failed:", err);
+    }
+
     try {
       await loadProfile();
     } catch (err) {
@@ -127,6 +139,14 @@ if (!isConfigured) {
     renderHeader();
     renderPass();
     renderProfile();
+
+    // Remember the last login for the Owner's account list.
+    try {
+      await updateDoc(doc(db, "users", user.uid), { lastLoginAt: serverTimestamp() });
+    } catch (err) {
+      console.error("Last login update failed:", err);
+    }
+
     if (canManageRoles) {
       $("membersPanel").classList.remove("hidden");
       loadMembers();
@@ -282,6 +302,13 @@ function renderMembers(users) {
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", u.displayName || "Member"));
     info.appendChild(el("span", "", `${roleInfo(u.role).badge} · 0x${u.memberNo || "--------"}`));
+    info.appendChild(el("span", "", u.email || ""));
+    const lastMs = tsMillis(u.lastLoginAt);
+    const joinedMs = tsMillis(u.createdAt);
+    const dates = [];
+    if (lastMs) dates.push("Last login " + formatDate(lastMs));
+    if (joinedMs) dates.push("Joined " + formatDate(joinedMs));
+    if (dates.length) info.appendChild(el("span", "", dates.join(" · ")));
     row.appendChild(info);
 
     const select = document.createElement("select");
@@ -315,8 +342,47 @@ function renderMembers(users) {
     });
 
     row.appendChild(select);
+
+    // The Owner can remove any other account.
+    if (profile.role === "owner" && u.id !== currentUser.uid) {
+      const delBtn = el("button", "btn btn-danger btn-sm member-delete", "Remove");
+      delBtn.type = "button";
+      delBtn.title = "Delete this account and block its login";
+      delBtn.addEventListener("click", () => removeMember(u, delBtn));
+      row.appendChild(delBtn);
+    }
+
     list.appendChild(row);
   }
+}
+
+// Owner removes another member: delete the profile, tickets and replies now, then block the login.
+async function removeMember(u, btn) {
+  const label = u.displayName || u.email || "this member";
+  if (!window.confirm(`Remove ${label}? This deletes the profile, tickets and replies now and blocks this login.`)) return;
+
+  btn.disabled = true;
+  try {
+    // Tickets and replies of this member. The Owner can read all tickets.
+    const allTickets = await getDocs(collection(db, "tickets"));
+    for (const t of allTickets.docs) {
+      const ticketAuthor = t.data().authorId;
+      const rSnap = await getDocs(collection(db, "tickets", t.id, "replies"));
+      for (const r of rSnap.docs) {
+        if (ticketAuthor === u.id || r.data().authorId === u.id) await deleteDoc(r.ref);
+      }
+      if (ticketAuthor === u.id) await deleteDoc(t.ref);
+    }
+
+    // Block the login, then delete the profile. The member pass number stays taken in "passes".
+    await setDoc(doc(db, "removed", u.id), { at: serverTimestamp(), by: currentUser.uid });
+    await deleteDoc(doc(db, "users", u.id));
+    toast(`${label} was removed.`);
+  } catch (err) {
+    console.error(err);
+    toast("Could not remove this member. Please try again later.");
+  }
+  await loadMembers();
 }
 
 /* ---------- Profile photo ---------- */
@@ -488,8 +554,13 @@ async function deleteAccount(password) {
   }
 
   // 3. When the Owner leaves, free the Owner spot so the next account can claim it.
+  //    This is best effort: a blocked step here must not stop the account deletion.
   if (profile.role === "owner") {
-    await deleteDoc(doc(db, "meta", "owner"));
+    try {
+      await deleteDoc(doc(db, "meta", "owner"));
+    } catch (err) {
+      console.error("Owner hand-over failed:", err);
+    }
   }
 
   // 4. Delete the profile and the login account.

@@ -85,7 +85,8 @@ service cloud.firestore {
         && validProfile()
         && request.resource.data.email == resource.data.email
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt'])
+        && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt is timestamp)
         && (request.resource.data.role == resource.data.role
             || (resource.data.role != 'owner'
                 && request.resource.data.role == 'owner'
@@ -106,7 +107,8 @@ service cloud.firestore {
             || (!(resource.data.role in ['owner', 'admin']) && !(request.resource.data.role in ['admin'])));
 
       // Instant account deletion: a member can delete the own profile at any time.
-      allow delete: if signedIn() && isSelf();
+      // The Owner can also delete the profile of another member (from the account list).
+      allow delete: if signedIn() && (isSelf() || isOwner());
     }
 
     // Member passes: created once, never changed and never deleted.
@@ -147,6 +149,16 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // Removed members: the Owner writes one record to block that login.
+    // The removed member can read the own record (to see the block message).
+    match /removed/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['at', 'by'])
+        && request.resource.data.by == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     // Tickets: members see their own tickets. Owner, Admin and Moderator see all tickets.
     match /tickets/{ticketId} {
       function ticketData() {
@@ -177,9 +189,12 @@ service cloud.firestore {
       match /replies/{replyId} {
         allow read: if signedIn() && (ticketData().authorId == request.auth.uid || isStaff());
 
+        // getAfter() is needed here: the first reply is saved in the same batch as the new ticket.
         allow create: if signedIn()
           && request.resource.data.authorId == request.auth.uid
-          && (ticketData().authorId == request.auth.uid || isStaff())
+          && (isStaff()
+              || (existsAfter(/databases/$(database)/documents/tickets/$(ticketId))
+                  && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.authorId == request.auth.uid))
           && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'isStaff', 'createdAt']);
 
         // Staff, the ticket owner and the reply author can delete a reply.

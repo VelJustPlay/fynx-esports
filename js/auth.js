@@ -81,6 +81,11 @@ tabRegister.addEventListener("click", () => setMode("register"));
 if (location.hash === "#register") setMode("register");
 if (location.hash === "#login") setMode("login");
 
+// The site owner removed this account.
+if (new URLSearchParams(location.search).has("removed")) {
+  setMessage("This account was removed by the site owner.", "error");
+}
+
 // Show a notice when Firebase config is missing.
 if (!isConfigured) {
   $("configNotice").classList.remove("hidden");

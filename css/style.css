@@ -732,6 +732,7 @@ label.btn { cursor: pointer; }
   padding: 6px 8px;
 }
 .member-row select:disabled { opacity: 0.55; }
+.member-row .member-delete { flex: none; }
 @media (max-width: 600px) {
   .member-row { flex-wrap: wrap; }
   .member-info { flex: 1 1 120px; }
