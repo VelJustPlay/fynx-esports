@@ -274,6 +274,38 @@ service cloud.firestore {
       }
     }
 
+    // Private messages (one-to-one). The chat id is the two account ids, sorted and joined with "__".
+    // Only the two members of a chat can read or write its messages. Staff cannot read other chats.
+    match /dms/{dmId} {
+      function dmMember() {
+        return activeUser()
+          && dmId.matches('^[A-Za-z0-9]+__[A-Za-z0-9]+$')
+          && (dmId.split('__')[0] == request.auth.uid || dmId.split('__')[1] == request.auth.uid);
+      }
+
+      allow read, write: if false;
+
+      match /messages/{msgId} {
+        allow read: if dmMember();
+
+        allow create: if dmMember()
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.body is string
+          && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 2000
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() > 1
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.get('authorAvatar', '') is string
+          && request.resource.data.get('authorAvatar', '').size() < 200000
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorAvatar', 'body', 'createdAt']);
+
+        // Messages cannot be edited. The author can delete the own message.
+        allow update: if false;
+        allow delete: if dmMember() && resource.data.authorId == request.auth.uid;
+      }
+    }
+
     // Events: Owner and Admin publish and delete. Every active member reads them and signs up.
     match /events/{eventId} {
       function validEvent() {

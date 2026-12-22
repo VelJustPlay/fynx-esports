@@ -20,12 +20,8 @@ let activeId = null;
 let ticketFilter = "all";
 let threadUnsub = null;
 let ticketsUnsub = null;
-let chatUnsub = null;
-let chatMessages = [];
 let broadcastUnsub = null;
 let broadcastData = null;
-let openReplyId = null;
-const replyDraft = { postId: null, text: "" };
 let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "" };
 let eventsUnsub = null;
 let eventsData = [];
@@ -121,7 +117,7 @@ if (!isConfigured) {
   $("configNotice").classList.remove("hidden");
   $("whoami").textContent = "Not available right now.";
   $("dashGrid").classList.add("hidden");
-  $("chatPanel").classList.add("hidden");
+  $("messagesPanel").classList.add("hidden");
   $("eventsPanel").classList.add("hidden");
   $("membersPanel").classList.add("hidden");
   $("logoutBtn").classList.add("hidden");
@@ -193,7 +189,6 @@ if (!isConfigured) {
     watchEvents();
     await loadTickets();
     watchTickets();
-    watchChat();
     watchBroadcast();
   });
 }
@@ -315,8 +310,6 @@ function renderProfile() {
   $("youtube").value = profile.youtube || "";
   $("xLink").value = profile.x || "";
   renderAvatar($("profileAvatar"), profile.avatar, profile.displayName);
-  const chatMe = $("chatMe");
-  if (chatMe) renderAvatar(chatMe, profile.avatar, profile.displayName);
   $("removeAvatarBtn").classList.toggle("hidden", !profile.avatar);
 }
 
@@ -584,30 +577,13 @@ function renderMembers() {
   }
 }
 
-// Open the team chat and start a message with @name.
+// Open the Messages page in a private chat with this member.
 function messageMember(u) {
-  const body = $("chatBodyWrap");
-  const input = $("chatBody");
-  if (!body || !input) return;
-  if (body.classList.contains("hidden")) {
-    body.classList.remove("hidden");
-    const toggle = $("chatToggle");
-    const label = $("chatToggleLabel");
-    if (toggle) toggle.setAttribute("aria-expanded", "true");
-    if (label) label.textContent = "Close";
+  if (u.id === currentUser.uid) {
+    location.href = "chat.html";
+    return;
   }
-  markChatSeen(true);
-  const mention = "@" + String(u.displayName || "Member") + " ";
-  const cur = input.value;
-  input.value = (cur && !cur.endsWith(" ") ? cur + " " : cur) + mention;
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
-  const panel = $("chatPanel");
-  if (panel) {
-    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    panel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  }
-  toast("Write your message for " + (u.displayName || "this member") + " in the team chat.");
+  location.href = "chat.html?dm=" + encodeURIComponent(u.id);
 }
 
 // Search box: filter while typing and on the Search button.
@@ -891,6 +867,21 @@ async function deleteAccount(password) {
     for (const ev of eventsSnap.docs) await deleteDoc(doc(db, "events", ev.id, "signups", uid));
   } catch (err) {
     console.error("Sign-up cleanup failed:", err);
+  }
+
+  // 2d. Private messages written by this account, in every private chat.
+  try {
+    const usersSnap = await getDocs(collection(db, "users"));
+    for (const u of usersSnap.docs) {
+      if (u.id === uid) continue;
+      const dmId = [uid, u.id].sort().join("__");
+      const dmSnap = await getDocs(collection(db, "dms", dmId, "messages"));
+      for (const m of dmSnap.docs) {
+        if (m.data().authorId === uid) await deleteDoc(m.ref);
+      }
+    }
+  } catch (err) {
+    console.error("Private message cleanup failed:", err);
   }
 
   // 3. When the Owner leaves, free the Owner spot so the next account can claim it.
@@ -1398,8 +1389,7 @@ $("broadcastDeleteBtn").addEventListener("click", async () => {
   }
 });
 
-/* ---------- Team chat ---------- */
-// Desktop app: show a Windows notification for new messages.
+/* ---------- Desktop app notifications ---------- */
 function notifyDesktop(title, body) {
   try {
     if (window.fynxDesktop && typeof window.fynxDesktop.notify === "function") {
@@ -1409,356 +1399,6 @@ function notifyDesktop(title, body) {
     console.error(err);
   }
 }
-
-// Chat unread badge: the time the member last read the chat on this device.
-function chatSeenKey() {
-  return "fynxChatSeen:" + (currentUser ? currentUser.uid : "");
-}
-function chatSeenAt() {
-  try {
-    return Number(localStorage.getItem(chatSeenKey())) || 0;
-  } catch (err) {
-    return 0;
-  }
-}
-function isChatOpen() {
-  const body = $("chatBodyWrap");
-  return !!body && !body.classList.contains("hidden");
-}
-function markChatSeen(redraw) {
-  try {
-    localStorage.setItem(chatSeenKey(), String(Date.now()));
-  } catch (err) {
-    console.error(err);
-  }
-  const badge = $("chatUnread");
-  if (badge) badge.classList.add("hidden");
-  if (redraw) renderChat();
-}
-
-// Turn @name into a highlighted mention. Mark when the mention is for the current member.
-function mentionFragment(text) {
-  const frag = document.createDocumentFragment();
-  const str = String(text || "");
-  const myName = String(profile.displayName || "").trim().toLowerCase();
-  const myFlat = myName.replace(/\s+/g, "");
-  const re = /@[A-Za-z0-9_.\-+]+/g;
-  let last = 0;
-  let mentionsMe = false;
-  let m;
-  while ((m = re.exec(str))) {
-    if (m.index > last) frag.appendChild(document.createTextNode(str.slice(last, m.index)));
-    const token = m[0].slice(1).toLowerCase();
-    const me = !!myName && (token === myName || token === myFlat || (token.length >= 3 && myName.startsWith(token)));
-    frag.appendChild(el("span", "mention" + (me ? " me" : ""), m[0]));
-    if (me) mentionsMe = true;
-    last = m.index + m[0].length;
-  }
-  if (last < str.length) frag.appendChild(document.createTextNode(str.slice(last)));
-  return { frag, mentionsMe };
-}
-
-// Scroll to a chat post and flash it.
-function jumpToChatPost(id) {
-  const node = document.getElementById("chat-" + id);
-  if (!node) return;
-  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  node.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-  node.classList.remove("flash");
-  void node.offsetWidth;
-  node.classList.add("flash");
-  setTimeout(() => node.classList.remove("flash"), 1600);
-}
-
-// All signed-in members read the same chat. New posts and replies show up at once.
-function watchChat() {
-  if (chatUnsub || !currentUser) return;
-  let ready = false;
-  const known = new Set();
-  chatUnsub = onSnapshot(collection(db, "chat"), (snap) => {
-    chatMessages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-    // New messages from other members: notify in the desktop app.
-    const fresh = chatMessages.filter((m) => !known.has(m.id));
-    chatMessages.forEach((m) => known.add(m.id));
-    if (ready && fresh.length) {
-      const others = fresh.filter((m) => m.authorId !== currentUser.uid);
-      if (others.length) {
-        const last = others[others.length - 1];
-        notifyDesktop("New chat message", `${last.authorName || "Member"}: ${String(last.body || "").slice(0, 140)}`);
-      }
-    }
-    ready = true;
-    if (isChatOpen()) markChatSeen(false);
-    renderChat();
-  }, (err) => {
-    console.error(err);
-    const list = $("chatList");
-    list.innerHTML = "";
-    list.appendChild(el("p", "empty", "Could not load the chat. Please try again later."));
-  });
-}
-
-// Name, role badge and time of one chat message.
-function chatMeta(msg) {
-  const meta = el("div", "chat-meta");
-  meta.appendChild(el("strong", "", msg.authorName || "Member"));
-  const role = msg.authorRole || "member";
-  if (role !== "member" && ROLE_INFO[role]) {
-    meta.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
-  }
-  meta.appendChild(el("span", "chat-time", formatDate(tsMillis(msg.createdAt))));
-  return meta;
-}
-
-function renderChat() {
-  const list = $("chatList");
-  if (!list) return;
-  const posts = chatMessages.filter((m) => !m.parentId);
-  const replies = chatMessages.filter((m) => m.parentId);
-  posts.sort((a, b) => tsNewest(b.createdAt) - tsNewest(a.createdAt));
-
-  // Count on the small bar stays live, also while the chat is closed.
-  const count = $("chatCount");
-  if (count) {
-    const n = chatMessages.length;
-    count.textContent = n
-      ? `${n} ${n === 1 ? "message" : "messages"} · chat with all FYNX members`
-      : "Open to chat with all FYNX members";
-  }
-
-  // Unread badge on the small bar: messages from other members since the chat was last read.
-  const seen = chatSeenAt();
-  const unread = chatMessages.filter((m) => m.authorId !== currentUser.uid && tsMillis(m.createdAt) > seen).length;
-  const badge = $("chatUnread");
-  if (badge) {
-    badge.textContent = unread > 99 ? "99+" : String(unread);
-    badge.classList.toggle("hidden", unread === 0 || isChatOpen());
-  }
-
-  list.innerHTML = "";
-  if (!posts.length) {
-    list.appendChild(el("p", "empty", "No messages yet. Say hello to the team!"));
-    return;
-  }
-
-  for (const post of posts) {
-    const card = el("article", "chat-post" + (post.authorId === currentUser.uid ? " own" : ""));
-    card.id = "chat-" + post.id;
-    const avatar = el("div", "avatar chat-avatar");
-    renderAvatar(avatar, post.authorAvatar || "", post.authorName || "Member");
-    card.appendChild(avatar);
-
-    const main = el("div", "chat-main");
-    main.appendChild(chatMeta(post));
-    const postText = mentionFragment(post.body || "");
-    const postP = el("p", "chat-text");
-    postP.appendChild(postText.frag);
-    if (postText.mentionsMe && post.authorId !== currentUser.uid) card.classList.add("mentions-me");
-    main.appendChild(postP);
-
-    const actions = el("div", "chat-actions");
-    const replyBtn = el("button", "chat-link", "Reply");
-    replyBtn.type = "button";
-    replyBtn.addEventListener("click", () => {
-      openReplyId = openReplyId === post.id ? null : post.id;
-      replyDraft.postId = openReplyId;
-      replyDraft.text = "";
-      renderChat();
-    });
-    actions.appendChild(replyBtn);
-
-    if (post.authorId === currentUser.uid || isStaff) {
-      const del = el("button", "chat-link danger", "Delete");
-      del.type = "button";
-      del.title = "Delete this message";
-      del.addEventListener("click", () => deleteChatMessage(post, del));
-      actions.appendChild(del);
-    }
-    main.appendChild(actions);
-
-    // Replies to this post, oldest first.
-    const kids = replies.filter((r) => r.parentId === post.id);
-    kids.sort((a, b) => tsNewest(a.createdAt) - tsNewest(b.createdAt));
-    if (kids.length) {
-      const box = el("div", "chat-replies");
-      for (const r of kids) {
-        const row = el("div", "chat-reply");
-        row.id = "chat-" + r.id;
-        const rAvatar = el("div", "avatar chat-avatar sm");
-        renderAvatar(rAvatar, r.authorAvatar || "", r.authorName || "Member");
-        row.appendChild(rAvatar);
-
-        const rMain = el("div", "chat-main");
-        rMain.appendChild(chatMeta(r));
-        const replyText = mentionFragment(r.body || "");
-        const replyP = el("p", "chat-text");
-        replyP.appendChild(replyText.frag);
-        if (replyText.mentionsMe && r.authorId !== currentUser.uid) row.classList.add("mentions-me");
-        rMain.appendChild(replyP);
-        const rActions = el("div", "chat-actions");
-        const jump = el("button", "chat-link", "Show post");
-        jump.type = "button";
-        jump.title = "Go to the post this reply belongs to";
-        jump.addEventListener("click", () => jumpToChatPost(post.id));
-        rActions.appendChild(jump);
-        if (r.authorId === currentUser.uid || isStaff) {
-          const rDel = el("button", "chat-link danger", "Delete");
-          rDel.type = "button";
-          rDel.title = "Delete this reply";
-          rDel.addEventListener("click", () => deleteChatMessage(r, rDel));
-          rActions.appendChild(rDel);
-        }
-        rMain.appendChild(rActions);
-        row.appendChild(rMain);
-        box.appendChild(row);
-      }
-      main.appendChild(box);
-    }
-
-    // Inline reply box under the post.
-    if (openReplyId === post.id) {
-      const form = el("form", "chat-reply-form");
-      const input = document.createElement("input");
-      input.type = "text";
-      input.maxLength = 1000;
-      input.placeholder = "Reply to " + (post.authorName || "Member") + "...";
-      input.setAttribute("aria-label", "Reply to " + (post.authorName || "Member"));
-      input.value = replyDraft.postId === post.id ? replyDraft.text : "";
-      input.addEventListener("input", () => {
-        replyDraft.postId = post.id;
-        replyDraft.text = input.value;
-      });
-      const send = el("button", "btn btn-primary btn-sm", "Send");
-      send.type = "submit";
-      const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
-      cancel.type = "button";
-      cancel.addEventListener("click", () => {
-        openReplyId = null;
-        replyDraft.postId = null;
-        replyDraft.text = "";
-        renderChat();
-      });
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const text = input.value.trim();
-        if (!text) {
-          input.focus();
-          return;
-        }
-        send.disabled = true;
-        try {
-          await addDoc(collection(db, "chat"), {
-            authorId: currentUser.uid,
-            authorName: profile.displayName || currentUser.email,
-            authorAvatar: profile.avatar || "",
-            authorRole: profile.role || "member",
-            body: text,
-            parentId: post.id,
-            createdAt: serverTimestamp()
-          });
-          openReplyId = null;
-          replyDraft.postId = null;
-          replyDraft.text = "";
-          renderChat();
-        } catch (err) {
-          console.error(err);
-          toast("Could not send the reply. Try again.");
-          send.disabled = false;
-        }
-      });
-      form.appendChild(input);
-      form.appendChild(send);
-      form.appendChild(cancel);
-      main.appendChild(form);
-    }
-
-    card.appendChild(main);
-    list.appendChild(card);
-  }
-
-  // Keep the cursor in the open reply box after the chat redraws.
-  if (openReplyId) {
-    const box = list.querySelector(".chat-reply-form input");
-    if (box && document.activeElement !== box) {
-      box.focus();
-      box.setSelectionRange(box.value.length, box.value.length);
-    }
-  }
-}
-
-async function deleteChatMessage(msg, btn) {
-  if (!window.confirm("Delete this message? This cannot be undone.")) return;
-  if (btn) btn.disabled = true;
-  try {
-    // When staff delete a post, its replies go too.
-    if (!msg.parentId && isStaff) {
-      const kids = await getDocs(query(collection(db, "chat"), where("parentId", "==", msg.id)));
-      for (const k of kids.docs) await deleteDoc(k.ref);
-    }
-    await deleteDoc(doc(db, "chat", msg.id));
-    if (openReplyId === msg.id) {
-      openReplyId = null;
-      replyDraft.postId = null;
-      replyDraft.text = "";
-      renderChat();
-    }
-    toast("Message deleted.");
-  } catch (err) {
-    console.error(err);
-    if (btn) btn.disabled = false;
-    toast("Could not delete the message. Please try again later.");
-  }
-}
-
-// The Team chat panel starts small and opens on click.
-(function initChatToggle() {
-  const btn = $("chatToggle");
-  const body = $("chatBodyWrap");
-  const label = $("chatToggleLabel");
-  if (!btn || !body) return;
-  btn.addEventListener("click", () => {
-    const open = body.classList.toggle("hidden") === false;
-    btn.setAttribute("aria-expanded", String(open));
-    if (label) label.textContent = open ? "Close" : "Open";
-    if (open && currentUser) markChatSeen(true);
-  });
-})();
-
-// When the tab comes back and the chat is open, clear the unread badge.
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && currentUser && isChatOpen()) markChatSeen(true);
-});
-
-$("chatForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!currentUser) return;
-  const body = $("chatBody").value.trim();
-  const msg = $("chatMsg");
-  const btn = $("chatSendBtn");
-  if (!body) return showMsg(msg, "Write a message first.", "error");
-
-  btn.disabled = true;
-  showMsg(msg, "Sending...", "info");
-  try {
-    await addDoc(collection(db, "chat"), {
-      authorId: currentUser.uid,
-      authorName: profile.displayName || currentUser.email,
-      authorAvatar: profile.avatar || "",
-      authorRole: profile.role || "member",
-      body,
-      parentId: "",
-      createdAt: serverTimestamp()
-    });
-    $("chatBody").value = "";
-    showMsg(msg, "", "");
-  } catch (err) {
-    console.error(err);
-    showMsg(msg, "Could not send the message. Try again.", "error");
-  } finally {
-    btn.disabled = false;
-  }
-});
 
 /* ---------- Member directory: profile modal ---------- */
 function socialLink(value, base) {
