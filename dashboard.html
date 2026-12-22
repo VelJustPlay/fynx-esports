@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222e">
+  <link rel="stylesheet" href="css/style.css?v=20261222f">
 </head>
 <body>
   <header class="site-header">
@@ -33,6 +33,26 @@
           <div>
             <h1>My account</h1>
             <p id="whoami">Loading your account...</p>
+          </div>
+        </div>
+        <!-- Broadcast: latest news for all members. Owner and Admin write it. -->
+        <div class="broadcast" id="broadcastCard">
+          <div class="broadcast-head">
+            <span class="broadcast-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-7-7 18-2.5-7.5L3 11z"/></svg>
+            </span>
+            <span class="broadcast-title">Broadcast</span>
+            <span class="broadcast-time" id="broadcastTime"></span>
+          </div>
+          <p class="broadcast-body none" id="broadcastBody">Loading news...</p>
+          <p class="broadcast-by hidden" id="broadcastBy"></p>
+          <form class="broadcast-form hidden" id="broadcastForm" novalidate>
+            <input id="broadcastInput" type="text" maxlength="300" placeholder="Write news for all members..." autocomplete="off" aria-label="Broadcast message">
+            <button class="btn btn-primary btn-sm" id="broadcastSendBtn" type="submit">Send</button>
+          </form>
+          <div class="broadcast-foot hidden" id="broadcastFoot">
+            <span class="form-msg" id="broadcastMsg" role="alert"></span>
+            <button class="chat-link danger hidden" id="broadcastDeleteBtn" type="button">Delete</button>
           </div>
         </div>
         <div class="head-actions">
@@ -274,6 +294,6 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script type="module" src="js/dashboard.js?v=20261222e"></script>
+  <script type="module" src="js/dashboard.js?v=20261222f"></script>
 </body>
 </html>

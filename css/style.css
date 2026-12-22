@@ -646,6 +646,44 @@ html { scroll-behavior: smooth; }
 
 .dash-user { display: flex; align-items: center; gap: 14px; }
 .head-actions { display: flex; align-items: center; gap: 10px; }
+
+/* Broadcast: latest news, next to the account info. */
+.broadcast {
+  flex: 1 1 260px;
+  max-width: 430px;
+  min-width: 0;
+  margin-left: auto;
+  background: var(--panel);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  border-radius: 14px;
+  padding: 11px 14px;
+  transition: border-color 0.2s ease;
+}
+.broadcast:hover { border-color: var(--accent); }
+.broadcast-head { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+.broadcast-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 7px;
+  background: rgba(139, 92, 246, 0.16); color: var(--accent-2);
+}
+.broadcast-title {
+  font-family: "Rajdhani", sans-serif; font-weight: 700;
+  font-size: 0.74rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent-2);
+}
+.broadcast-time { margin-left: auto; font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.broadcast-body { margin: 0; font-size: 0.92rem; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; }
+.broadcast-body.none { color: var(--muted); font-size: 0.85rem; }
+.broadcast-by { margin: 4px 0 0; font-size: 0.74rem; color: var(--muted); }
+.broadcast-form { display: flex; gap: 8px; margin-top: 10px; }
+.broadcast-form input {
+  flex: 1; min-width: 0;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px 10px; color: var(--text); font: inherit; font-size: 0.86rem;
+}
+.broadcast-form input:focus { outline: none; border-color: var(--accent); }
+.broadcast-form .btn { flex: none; }
+.broadcast-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.broadcast-foot .form-msg { min-height: 0; margin: 0; font-size: 0.8rem; }
 .profile-row { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
 .profile-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .hint { color: var(--muted); font-size: 0.78rem; margin: 0; }
@@ -1081,6 +1119,8 @@ label.btn { cursor: pointer; }
   .dash-head { margin-bottom: 22px; gap: 12px; }
   .dash-head h1 { font-size: 1.5rem; }
   .dash-user { gap: 12px; }
+  .broadcast { order: 3; flex: 1 1 100%; max-width: none; margin-left: 0; }
+  .broadcast-form input { font-size: 16px; }
   .panel { padding: 18px 16px; }
   .panel h2 { font-size: 1.1rem; }
   .pass { padding: 18px 16px; }

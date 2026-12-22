@@ -22,6 +22,8 @@ let threadUnsub = null;
 let ticketsUnsub = null;
 let chatUnsub = null;
 let chatMessages = [];
+let broadcastUnsub = null;
+let broadcastData = null;
 let openReplyId = null;
 const replyDraft = { postId: null, text: "" };
 let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null };
@@ -165,6 +167,7 @@ if (!isConfigured) {
     await loadTickets();
     watchTickets();
     watchChat();
+    watchBroadcast();
   });
 }
 
@@ -237,6 +240,12 @@ function applyRole() {
   $("roleBadge").textContent = roleInfo(role).badge;
   $("roleBadge").className = "badge badge-" + roleInfo(role).cls;
   $("staffControls").classList.toggle("hidden", !isStaff);
+
+  // Only the Owner and Admin write or delete the broadcast news.
+  const bForm = $("broadcastForm");
+  if (bForm) bForm.classList.toggle("hidden", !canManageRoles);
+  const bFoot = $("broadcastFoot");
+  if (bFoot) bFoot.classList.toggle("hidden", !canManageRoles);
 }
 
 function renderHeader() {
@@ -1176,6 +1185,84 @@ $("btnDeleteTicket").addEventListener("click", async () => {
   } catch (err) {
     console.error(err);
     toast("Could not delete the ticket. Please try again later.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- Broadcast: latest news for all members ---------- */
+// One document holds the latest news. Every signed-in member reads it live.
+// Only the Owner and Admin write or delete it.
+function watchBroadcast() {
+  if (broadcastUnsub || !currentUser) return;
+  broadcastUnsub = onSnapshot(doc(db, "broadcasts", "latest"), (snap) => {
+    broadcastData = snap.exists() ? snap.data() : null;
+    renderBroadcast();
+  }, (err) => {
+    console.error(err);
+    const bodyEl = $("broadcastBody");
+    if (bodyEl) {
+      bodyEl.textContent = "Could not load the news.";
+      bodyEl.classList.add("none");
+    }
+  });
+}
+
+function renderBroadcast() {
+  const bodyEl = $("broadcastBody");
+  if (!bodyEl) return;
+  const has = !!(broadcastData && broadcastData.body);
+  bodyEl.textContent = has ? broadcastData.body : "No news yet.";
+  bodyEl.classList.toggle("none", !has);
+  $("broadcastTime").textContent = has ? formatDate(tsMillis(broadcastData.createdAt)) : "";
+  const byEl = $("broadcastBy");
+  byEl.textContent = has ? "by " + (broadcastData.authorName || "Staff") : "";
+  byEl.classList.toggle("hidden", !has);
+  // Delete is for Owner and Admin only, and only when news exists.
+  $("broadcastDeleteBtn").classList.toggle("hidden", !(has && canManageRoles));
+}
+
+$("broadcastForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser || !canManageRoles) return;
+  const input = $("broadcastInput");
+  const body = input.value.trim();
+  const msg = $("broadcastMsg");
+  const btn = $("broadcastSendBtn");
+  if (!body) return showMsg(msg, "Write the news first.", "error");
+
+  btn.disabled = true;
+  showMsg(msg, "", "");
+  try {
+    await setDoc(doc(db, "broadcasts", "latest"), {
+      authorId: currentUser.uid,
+      authorName: profile.displayName || currentUser.email,
+      authorRole: profile.role,
+      body,
+      createdAt: serverTimestamp()
+    });
+    input.value = "";
+    showMsg(msg, "", "");
+    toast("Broadcast sent to all members.");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not send the broadcast. Try again.", "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("broadcastDeleteBtn").addEventListener("click", async () => {
+  if (!currentUser || !canManageRoles) return;
+  if (!window.confirm("Delete the broadcast news? This cannot be undone.")) return;
+  const btn = $("broadcastDeleteBtn");
+  btn.disabled = true;
+  try {
+    await deleteDoc(doc(db, "broadcasts", "latest"));
+    toast("Broadcast deleted.");
+  } catch (err) {
+    console.error(err);
+    toast("Could not delete the broadcast. Please try again later.");
   } finally {
     btn.disabled = false;
   }

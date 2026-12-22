@@ -159,6 +159,26 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Broadcast: the latest news, shown in the dashboard. Every signed-in member reads it.
+    // Only the Owner and Admin write or delete it.
+    match /broadcasts/{bId} {
+      allow read: if signedIn();
+
+      allow create, update: if signedIn()
+        && canManageRoles()
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorRole', 'body', 'createdAt'])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() > 1
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.authorRole in ['owner', 'admin']
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 300;
+
+      allow delete: if signedIn() && canManageRoles();
+    }
+
     // Team chat: every signed-in member reads all messages and replies.
     // A member writes only as themselves. A member deletes only the own messages; staff delete any.
     // Messages cannot be edited. parentId is '' for a post, or the id of the post being replied to.
