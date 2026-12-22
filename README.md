@@ -8,7 +8,7 @@ A static website for the FYNX Esports team.
 
 ## Features
 
-- Home page with hero, about, roster and ticket callout. It makes no claims about results, response times or team promises.
+- Home page with hero, about and ticket callout. It makes no claims about results, response times or team promises.
 - Log in and register with email and password.
 - **Member pass:** every account gets an 8-digit hexadecimal ID, for example `0xA7F319C4`, shown on a card in the dashboard.
 - **Profile photo:** upload a JPG or PNG. The site crops it to a square and saves a small compressed copy (256 x 256) in Firestore. No paid storage service is needed.
@@ -66,7 +66,3 @@ In Firebase, open **Authentication > Settings > Authorized domains** and add
 - `tickets/{ticketId}`: `title`, `category`, `status` (`open`, `answered`, `closed`), `authorId`, `authorName`, `createdAt`, `updatedAt`
 - `tickets/{ticketId}/replies/{replyId}`: `authorId`, `authorName`, `body`, `isStaff`, `createdAt`
 
-## Edit the roster
-
-Open `index.html`, find the section `<!-- FYNX ROSTER: edit these cards with your real players -->`,
-and change the player names, roles and descriptions. The current names and roles are placeholders.
