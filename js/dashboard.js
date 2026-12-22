@@ -194,11 +194,11 @@ if (!isConfigured) {
   });
 }
 
-async function loadProfile() {
-  const user = currentUser;
+// Member profile and member pass setup. Throws on error.
+// legacyEmail: true adds the email field for older Firestore rules that still ask for it.
+async function setupProfile(user, legacyEmail) {
   const ref = doc(db, "users", user.uid);
   const ownerRef = doc(db, "meta", "owner");
-  const emailRef = doc(db, "emails", user.uid);
 
   // Finish setup for accounts that have no profile or no member pass yet.
   // A member pass is kept only when the number is saved under this account in "passes".
@@ -207,19 +207,14 @@ async function loadProfile() {
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const ownerSnap = await tx.get(ownerRef);
-    const emailSnap = await tx.get(emailRef);
     const existing = snap.exists() ? snap.data() : null;
     const name = (existing && existing.displayName) || user.displayName || (user.email || "").split("@")[0];
 
     const fresh = { displayName: name, createdAt: serverTimestamp(), role: "member" };
+    if (legacyEmail && user.email) fresh.email = user.email;
     const updates = {};
 
     if (existing && !existing.displayName) updates.displayName = name;
-
-    // The email address is private: it lives in "emails/{uid}", not in the public member profile.
-    // Remove the old public email field from this profile.
-    if (existing && "email" in existing) updates.email = deleteField();
-    const emailChanged = !!user.email && (!emailSnap.exists() || emailSnap.data().email !== user.email);
 
     // Check that the current pass number really belongs to this account.
     let passIsMine = false;
@@ -236,9 +231,6 @@ async function loadProfile() {
       else updates.memberNo = memberNo;
     }
 
-    // All reads are done: now write the private email record.
-    if (emailChanged) tx.set(emailRef, { email: user.email });
-
     // The first account that opens the dashboard becomes the Owner.
     if (!ownerSnap.exists()) {
       tx.set(ownerRef, { uid: user.uid, createdAt: serverTimestamp() });
@@ -252,8 +244,63 @@ async function loadProfile() {
       tx.update(ref, updates);
     }
   });
+}
 
-  const snap = await getDoc(ref);
+// Keep the private email record in sync. Best effort: a failure here never stops the pass or the dashboard.
+async function syncPrivateEmail(user) {
+  const email = user.email || "";
+  if (email) {
+    try {
+      const emailRef = doc(db, "emails", user.uid);
+      const emailSnap = await getDoc(emailRef);
+      if (!emailSnap.exists() || emailSnap.data().email !== email) {
+        await setDoc(emailRef, { email });
+      }
+    } catch (err) {
+      console.error("Private email save failed:", err);
+    }
+  }
+
+  // Remove the old public email field from the own profile.
+  try {
+    const ref = doc(db, "users", user.uid);
+    const snap = await getDoc(ref);
+    if (snap.exists() && "email" in snap.data()) {
+      await updateDoc(ref, { email: deleteField() });
+    }
+  } catch (err) {
+    console.error("Email cleanup failed:", err);
+  }
+
+  // One-time cleanup: remove the old public email from the Owner record.
+  if (profile.role === "owner") {
+    try {
+      const ownerDoc = doc(db, "meta", "owner");
+      const ownerSnap = await getDoc(ownerDoc);
+      if (ownerSnap.exists() && ownerSnap.data().uid === user.uid && "email" in ownerSnap.data()) {
+        await updateDoc(ownerDoc, { email: deleteField() });
+      }
+    } catch (err) {
+      console.error("Owner email cleanup failed:", err);
+    }
+  }
+}
+
+async function loadProfile() {
+  const user = currentUser;
+  try {
+    await setupProfile(user, false);
+  } catch (err) {
+    // Older Firestore rules still ask for the email field in a new member profile.
+    // Try again with it, so the member pass still works until the new rules are published.
+    if (err && err.code === "permission-denied") {
+      await setupProfile(user, true);
+    } else {
+      throw err;
+    }
+  }
+
+  const snap = await getDoc(doc(db, "users", user.uid));
   const data = snap.exists() ? snap.data() : {};
   profile = {
     displayName: data.displayName || user.displayName || "Member",
@@ -268,18 +315,8 @@ async function loadProfile() {
     x: data.x || ""
   };
 
-  // One-time cleanup: remove the old public email from the Owner record.
-  if (profile.role === "owner") {
-    try {
-      const ownerDoc = doc(db, "meta", "owner");
-      const ownerSnap = await getDoc(ownerDoc);
-      if (ownerSnap.exists() && ownerSnap.data().uid === user.uid && "email" in ownerSnap.data()) {
-        await updateDoc(ownerDoc, { email: deleteField() });
-      }
-    } catch (err) {
-      console.error("Owner email cleanup failed:", err);
-    }
-  }
+  // The private email sync runs after the pass is saved. Errors are only logged.
+  await syncPrivateEmail(user);
 }
 
 function applyRole() {
