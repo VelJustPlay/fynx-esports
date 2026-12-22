@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222k">
+  <link rel="stylesheet" href="css/style.css?v=20261222l">
 </head>
 <body>
   <header class="site-header">
@@ -32,7 +32,17 @@
   </header>
 
   <main class="auth-wrap">
-    <div class="auth-card">
+    <div class="auth-card hidden" id="verifyCard">
+      <h1>Verify your email</h1>
+      <p class="sub">We sent a confirmation link to <strong id="verifyEmail">your email</strong>. Open the link in your inbox to activate your account.</p>
+      <div class="notice">You must verify your email before you can use FYNX. Check your spam folder too.</div>
+      <p class="form-msg" id="verifyMsg" role="alert"></p>
+      <button class="btn btn-primary w-full" id="verifyCheckBtn" type="button">I verified my email</button>
+      <button class="btn btn-ghost w-full" id="verifyResendBtn" type="button">Send a new link</button>
+      <p class="auth-foot">Wrong account? <a href="#" id="verifyLogoutLink">Log out</a> · <a href="#" id="verifyDeleteLink">Delete this account</a></p>
+    </div>
+
+    <div class="auth-card" id="authCard">
       <h1 id="formTitle">Welcome back</h1>
       <p class="sub" id="formSub">Log in to open and follow your tickets.</p>
 
@@ -56,7 +66,7 @@
         </div>
         <div class="field">
           <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 6 characters" required>
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
         </div>
         <p class="forgot-row" id="forgotRow"><a href="#" id="forgotLink">Forgot password?</a></p>
         <div class="field hidden" id="agreeField">
@@ -83,6 +93,6 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script type="module" src="js/auth.js?v=20261222c"></script>
+  <script type="module" src="js/auth.js?v=20261222d"></script>
 </body>
 </html>

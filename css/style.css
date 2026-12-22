@@ -422,6 +422,8 @@ section.block + section.block { border-top: 1px solid var(--line); }
 
 .auth-foot { text-align: center; color: var(--muted); font-size: 0.88rem; margin-top: 16px; }
 .auth-foot a { color: var(--accent-2); }
+.auth-card .btn + .btn { margin-top: 10px; }
+.auth-card .sub strong { color: var(--text); word-break: break-all; }
 
 .w-full { width: 100%; }
 
@@ -572,16 +574,6 @@ section.block + section.block { border-top: 1px solid var(--line); }
 }
 
 .notice code { background: rgba(0, 0, 0, 0.35); padding: 2px 6px; border-radius: 5px; color: var(--text); }
-.notice.verify-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-}
-.verify-notice .btn { border-color: rgba(251, 191, 36, 0.5); color: var(--warn); }
-.verify-notice .btn:hover { background: rgba(251, 191, 36, 0.12); }
-
 .hidden { display: none !important; }
 
 /* ============ Motion and new features ============ */

@@ -182,6 +182,11 @@ if (!isConfigured) {
       location.href = "login.html";
       return;
     }
+    // An unverified email cannot use the platform. The Firestore rules block it too.
+    if (!user.emailVerified) {
+      location.href = "login.html?verify=1";
+      return;
+    }
     currentUser = user;
 
     // A member removed by the Owner cannot use the site. If the check fails, go back to login (fail closed).

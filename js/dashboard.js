@@ -2,7 +2,7 @@
 import { auth, db, isConfigured } from "./firebase.js";
 import {
   onAuthStateChanged, signOut, updateProfile, deleteUser,
-  sendEmailVerification, EmailAuthProvider, reauthenticateWithCredential
+  EmailAuthProvider, reauthenticateWithCredential
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
@@ -128,6 +128,11 @@ if (!isConfigured) {
       location.href = "login.html";
       return;
     }
+    // An unverified email cannot use the platform. The Firestore rules block it too.
+    if (!user.emailVerified) {
+      location.href = "login.html?verify=1";
+      return;
+    }
     currentUser = user;
 
     // A member removed by the Owner cannot use the site.
@@ -172,10 +177,6 @@ if (!isConfigured) {
     renderHeader();
     renderPass();
     renderProfile();
-
-    // Ask for email verification until the address is confirmed.
-    const verifyBox = $("verifyNotice");
-    if (verifyBox) verifyBox.classList.toggle("hidden", !!user.emailVerified);
 
     // Remember the last login for the Owner's account list.
     try {
@@ -316,23 +317,6 @@ function renderProfile() {
 async function logout() {
   if (isConfigured) await signOut(auth);
   location.href = "index.html";
-}
-
-// Resend the verification link.
-const resendVerifyBtn = $("resendVerifyBtn");
-if (resendVerifyBtn) {
-  resendVerifyBtn.addEventListener("click", async () => {
-    if (!currentUser || !isConfigured) return;
-    resendVerifyBtn.disabled = true;
-    try {
-      await sendEmailVerification(currentUser);
-      toast("Verification email sent. Check your inbox.");
-    } catch (err) {
-      console.error(err);
-      toast("Could not send the email. Try again later.");
-    }
-    resendVerifyBtn.disabled = false;
-  });
 }
 
 $("logoutBtn").addEventListener("click", logout);

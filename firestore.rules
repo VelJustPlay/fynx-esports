@@ -6,10 +6,16 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // An active member: signed in, and not removed by the Owner.
-    // A removed member cannot read or write any data, even with a valid login token.
+    // True only when the member opened the confirmation link we sent by email.
+    function emailVerified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    // An active member: signed in with a verified email, and not removed by the Owner.
+    // A removed member and an unverified account cannot read or write any data,
+    // even with a valid login token.
     function activeUser() {
-      return signedIn()
+      return emailVerified()
         && !exists(/databases/$(database)/documents/removed/$(request.auth.uid));
     }
 

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222k">
+  <link rel="stylesheet" href="css/style.css?v=20261222l">
 </head>
 <body>
   <header class="site-header">
@@ -46,10 +46,11 @@
         <h2>2. Your account</h2>
         <ul>
           <li>You must be <strong>16 or older</strong> to create an account. If you are under 16, you need the permission of your parent or guardian and you may not create an account.</li>
-          <li>Give a correct email address. We send a confirmation link to it. Please open the link to verify your email.</li>
-          <li>Keep your password safe. Do not share your account. You are responsible for what happens with your account.</li>
+          <li>Give a correct email address. We send a confirmation link to it. You must open the link to verify your email before you can use your account. Without a verified email, the dashboard, the chat and your tickets stay locked.</li>
+          <li>Use a password with at least 8 characters, including at least one letter and one number. Keep your password safe. Do not share your account. You are responsible for what happens with your account.</li>
           <li>One account per person. Do not make accounts for others without their permission.</li>
           <li>If you forget your password, use <strong>Forgot password?</strong> on the login page to get a reset link by email.</li>
+          <li>For safety, after 4 failed login tries for one email, the login page in that browser blocks this email for 2 hours. Firebase Authentication also blocks too many tries from its side.</li>
         </ul>
 
         <h2>3. Rules of use</h2>

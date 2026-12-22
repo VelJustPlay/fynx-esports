@@ -1,18 +1,17 @@
-// Login and registration with Firebase Authentication (email + password).
-import { auth, db, isConfigured } from "./firebase.js";
+// Login, registration and email verification with Firebase Authentication (email + password).
+// A member must verify the email address before the dashboard, the chat and all data work.
+// Login limit: after 4 failed tries for one email, that email waits 2 hours before the next try.
+import { auth, isConfigured } from "./firebase.js";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendEmailVerification,
   sendPasswordResetEmail,
   updateProfile,
+  deleteUser,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import {
-  doc, serverTimestamp, runTransaction
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-import { allocateMemberNo } from "./pass.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,20 +29,240 @@ const forgotLink = $("forgotLink");
 const agreeField = $("agreeField");
 const agree = $("agree");
 
+const authCard = $("authCard");
+const verifyCard = $("verifyCard");
+const verifyEmail = $("verifyEmail");
+const verifyMsg = $("verifyMsg");
+const verifyCheckBtn = $("verifyCheckBtn");
+const verifyResendBtn = $("verifyResendBtn");
+const verifyLogoutLink = $("verifyLogoutLink");
+const verifyDeleteLink = $("verifyDeleteLink");
+// A cached older page can load this file without the verify screen: keep the login form working.
+const hasVerifyPanel = !!(authCard && verifyCard && verifyEmail && verifyMsg && verifyCheckBtn && verifyResendBtn && verifyLogoutLink && verifyDeleteLink);
+
 let mode = "login"; // "login" | "register"
 let registering = false;
+let verifyUser = null;
+let resendTimer = null;
+
+/* ---------- Safety limits ---------- */
+const LOGIN_MAX_TRIES = 4;
+const LOGIN_LOCK_MS = 2 * 60 * 60 * 1000; // 2 hours
+const RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds between verification emails
+const RESEND_THROTTLE_MS = 5 * 60 * 1000; // 5 minutes after Firebase says "too many emails"
+const RESET_COOLDOWN_MS = 60 * 1000; // 60 seconds between password reset emails
+const RESET_THROTTLE_MS = 5 * 60 * 1000; // 5 minutes after Firebase says "too many emails"
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 128;
+
+// Only these errors mean "wrong email or password". Network and server errors do not use up a try.
+const WRONG_LOGIN_CODES = [
+  "auth/invalid-credential",
+  "auth/wrong-password",
+  "auth/user-not-found",
+  "auth/invalid-login-credentials"
+];
 
 const ERROR_TEXT = {
   "auth/email-already-in-use": "This email is already registered. Try to log in.",
   "auth/invalid-email": "This email address is not valid.",
-  "auth/weak-password": "The password must have 6 or more characters.",
-  "auth/invalid-credential": "Wrong email or password.",
-  "auth/wrong-password": "Wrong email or password.",
-  "auth/user-not-found": "Wrong email or password.",
-  "auth/too-many-requests": "Too many tries. Wait a minute and try again.",
+  "auth/weak-password": "The password must have 8 or more characters, with a letter and a number.",
+  "auth/user-disabled": "This account is blocked.",
+  "auth/too-many-requests": "Too many tries. Wait before you try again.",
   "auth/network-request-failed": "Network error. Check your connection and try again."
 };
 
+/* ---------- Small storage helper (works when browser storage is off) ---------- */
+const memStore = new Map();
+
+function storeGet(key) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value !== null) return value;
+  } catch (err) {
+    // Browser storage can be off (private mode, strict settings).
+  }
+  return memStore.has(key) ? memStore.get(key) : null;
+}
+
+function storeSet(key, value) {
+  memStore.set(key, value);
+  try {
+    window.localStorage.setItem(key, value);
+  } catch (err) {
+    // Keep the value in memory only.
+  }
+}
+
+function storeRemove(key) {
+  memStore.delete(key);
+  try {
+    window.localStorage.removeItem(key);
+  } catch (err) {
+    // Nothing to remove.
+  }
+}
+
+function normEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
+// Short fixed hash, so the email address itself is not saved in the browser storage.
+function emailHash(email) {
+  let h = 2166136261;
+  const s = normEmail(email);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function plural(n, word) {
+  return n + " " + word + (n === 1 ? "" : "s");
+}
+
+function formatWait(ms) {
+  const total = Math.max(1, Math.ceil(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  if (hours > 0) {
+    return minutes > 0 ? plural(hours, "hour") + " " + plural(minutes, "minute") : plural(hours, "hour");
+  }
+  if (minutes > 0) return plural(minutes, "minute");
+  return plural(seconds, "second");
+}
+
+/* ---------- Login lock: 4 failed tries, then a 2 hour wait ---------- */
+function lockKey(email) {
+  return "fynxLoginLock:" + emailHash(email);
+}
+
+function readLock(email) {
+  try {
+    const raw = storeGet(lockKey(email));
+    const data = raw ? JSON.parse(raw) : null;
+    if (!data || typeof data !== "object") return { fails: 0, lockedUntil: 0 };
+    const fails = Number.isInteger(data.fails) && data.fails > 0 ? Math.min(data.fails, LOGIN_MAX_TRIES) : 0;
+    const lockedUntil = typeof data.lockedUntil === "number" && data.lockedUntil > 0 ? data.lockedUntil : 0;
+    // The wait is over: start again with 4 fresh tries.
+    if (lockedUntil > 0 && Date.now() >= lockedUntil) return { fails: 0, lockedUntil: 0 };
+    return { fails, lockedUntil };
+  } catch (err) {
+    return { fails: 0, lockedUntil: 0 };
+  }
+}
+
+function recordFailedLogin(email) {
+  const now = Date.now();
+  const state = readLock(email);
+  const fails = state.fails + 1;
+  if (fails >= LOGIN_MAX_TRIES) {
+    storeSet(lockKey(email), JSON.stringify({ fails: 0, lockedUntil: now + LOGIN_LOCK_MS }));
+    return { locked: true, triesLeft: 0, waitMs: LOGIN_LOCK_MS };
+  }
+  storeSet(lockKey(email), JSON.stringify({ fails, lockedUntil: 0 }));
+  return { locked: false, triesLeft: LOGIN_MAX_TRIES - fails, waitMs: 0 };
+}
+
+function clearLock(email) {
+  storeRemove(lockKey(email));
+}
+
+/* ---------- Email cooldowns (stop email spam) ---------- */
+function resetKey(email) {
+  return "fynxResetSent:" + emailHash(email);
+}
+
+function resendKey(uid) {
+  return "fynxVerifySent:" + uid;
+}
+
+// The stored value is the time when the wait ends.
+function cooldownWait(key) {
+  const until = Number(storeGet(key));
+  if (!Number.isFinite(until) || until <= 0) return 0;
+  const left = until - Date.now();
+  return left > 0 ? left : 0;
+}
+
+function setCooldown(key, ms) {
+  storeSet(key, String(Date.now() + ms));
+}
+
+function resetWait(email) {
+  return cooldownWait(resetKey(email));
+}
+
+function resendWait(uid) {
+  return cooldownWait(resendKey(uid));
+}
+
+function setVerifyMessage(text, kind = "") {
+  verifyMsg.textContent = text;
+  verifyMsg.className = "form-msg" + (kind ? " " + kind : "");
+}
+
+function updateResendButton() {
+  if (!verifyResendBtn || !verifyUser) return;
+  const wait = resendWait(verifyUser.uid);
+  if (wait > 0) {
+    verifyResendBtn.disabled = true;
+    verifyResendBtn.textContent = `Send a new link (${Math.ceil(wait / 1000)} s)`;
+    if (!resendTimer) resendTimer = setInterval(updateResendButton, 1000);
+  } else {
+    verifyResendBtn.disabled = false;
+    verifyResendBtn.textContent = "Send a new link";
+    if (resendTimer) {
+      clearInterval(resendTimer);
+      resendTimer = null;
+    }
+  }
+}
+
+function stopResendTimer() {
+  if (resendTimer) {
+    clearInterval(resendTimer);
+    resendTimer = null;
+  }
+}
+
+function showVerifyPanel(user) {
+  const showing = !verifyCard.classList.contains("hidden");
+  const sameUser = showing && verifyUser && verifyUser.uid === user.uid;
+  verifyUser = user;
+  verifyEmail.textContent = user.email || "your email";
+  if (sameUser) {
+    updateResendButton();
+    return;
+  }
+  authCard.classList.add("hidden");
+  verifyCard.classList.remove("hidden");
+  setVerifyMessage("", "");
+  updateResendButton();
+}
+
+function showAuthCard() {
+  verifyUser = null;
+  stopResendTimer();
+  verifyCard.classList.add("hidden");
+  authCard.classList.remove("hidden");
+}
+
+// The email is confirmed: get a fresh login token (with email_verified = true), then open the dashboard.
+async function openDashboardAfterVerify(user) {
+  try {
+    await user.getIdToken(true);
+  } catch (err) {
+    console.error("Token refresh failed:", err);
+    return false;
+  }
+  location.href = "dashboard.html";
+  return true;
+}
+
+/* ---------- Form helpers ---------- */
 function setMessage(text, kind = "") {
   formMsg.textContent = text;
   formMsg.className = "form-msg" + (kind ? " " + kind : "");
@@ -65,6 +284,7 @@ function setMode(next) {
     : "Create a free account to open tickets and get your member pass.";
   submitBtn.textContent = isLogin ? "Log in" : "Create account";
   $("password").autocomplete = isLogin ? "current-password" : "new-password";
+  $("password").placeholder = isLogin ? "Your password" : "At least 8 characters, with a letter and a number";
 
   switchText.innerHTML = isLogin
     ? 'New to FYNX? <a href="#register" id="switchLink">Create an account</a>'
@@ -104,35 +324,168 @@ if (!isConfigured) {
   $("configNotice").classList.remove("hidden");
   submitBtn.disabled = true;
 } else {
-  // Already signed in? Go to the dashboard.
-  onAuthStateChanged(auth, (user) => {
-    if (user && !registering) location.href = "dashboard.html";
+  // Signed in with a verified email: open the dashboard.
+  // Signed in without a verified email: show the verify screen (no access to the site).
+  onAuthStateChanged(auth, async (user) => {
+    if (registering) return;
+    if (!hasVerifyPanel) {
+      // Cached older page: keep the login form usable.
+      if (user && user.emailVerified) {
+        location.href = "dashboard.html";
+      } else if (user) {
+        try {
+          await signOut(auth);
+        } catch (err) {
+          console.error(err);
+        }
+        setMessage("Reload the page to verify your email.", "error");
+      }
+      return;
+    }
+    if (!user) {
+      showAuthCard();
+      return;
+    }
+    if (user.emailVerified) {
+      location.href = "dashboard.html";
+      return;
+    }
+    showVerifyPanel(user);
   });
 }
 
-// New member: take the next free member pass number, save the profile and claim Owner if free.
-async function createProfile(uid, name, email) {
-  await runTransaction(db, async (tx) => {
-    const ownerRef = doc(db, "meta", "owner");
-    const ownerSnap = await tx.get(ownerRef);
-
-    // Reads first, then writes. The counter only goes up and a pass document is never deleted.
-    const memberNo = await allocateMemberNo(tx, uid);
-
-    let role = "member";
-    if (!ownerSnap.exists()) {
-      tx.set(ownerRef, { uid, email, createdAt: serverTimestamp() });
-      role = "owner";
+/* ---------- Verify screen buttons ---------- */
+if (hasVerifyPanel) verifyCheckBtn.addEventListener("click", async () => {
+  const user = auth.currentUser;
+  if (!user) {
+    showAuthCard();
+    return;
+  }
+  verifyCheckBtn.disabled = true;
+  setVerifyMessage("Checking...", "info");
+  try {
+    await user.reload();
+    const fresh = auth.currentUser;
+    if (fresh && fresh.emailVerified) {
+      const opened = await openDashboardAfterVerify(fresh);
+      if (opened) return;
+      setVerifyMessage("Could not finish the check. Check your connection and try again.", "error");
+    } else {
+      setVerifyMessage("Your email is not verified yet. Open the link in your inbox, then try again.", "error");
     }
+  } catch (err) {
+    console.error(err);
+    setVerifyMessage("Could not check the email. Check your connection and try again.", "error");
+  }
+  verifyCheckBtn.disabled = false;
+});
 
-    tx.set(doc(db, "users", uid), {
-      displayName: name,
-      email,
-      role,
-      memberNo,
-      createdAt: serverTimestamp()
-    });
-  });
+if (hasVerifyPanel) verifyResendBtn.addEventListener("click", async () => {
+  const user = auth.currentUser;
+  if (!user) {
+    showAuthCard();
+    return;
+  }
+  const wait = resendWait(user.uid);
+  if (wait > 0) {
+    setVerifyMessage(`Wait ${formatWait(wait)} before you send a new link.`, "error");
+    return;
+  }
+  verifyResendBtn.disabled = true;
+  setVerifyMessage("Sending a new link...", "info");
+  try {
+    await sendEmailVerification(user);
+    setCooldown(resendKey(user.uid), RESEND_COOLDOWN_MS);
+    setVerifyMessage("A new link is on the way. Check your inbox and spam folder.", "ok");
+  } catch (err) {
+    console.error(err);
+    if (err && err.code === "auth/too-many-requests") {
+      setCooldown(resendKey(user.uid), RESEND_THROTTLE_MS);
+      setVerifyMessage("Too many emails sent. Wait before you try again.", "error");
+    } else {
+      setVerifyMessage("Could not send the email. Try again later.", "error");
+    }
+  }
+  updateResendButton();
+});
+
+if (hasVerifyPanel) verifyLogoutLink.addEventListener("click", async (e) => {
+  e.preventDefault();
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error(err);
+  }
+  showAuthCard();
+  setMessage("You logged out. Log in again to verify your email.", "");
+});
+
+// A wrong email address on the verify screen: let the member delete the new account.
+if (hasVerifyPanel) verifyDeleteLink.addEventListener("click", async (e) => {
+  e.preventDefault();
+  const user = auth.currentUser;
+  if (!user) {
+    showAuthCard();
+    return;
+  }
+  if (!window.confirm("Delete this account? You cannot undo this.")) return;
+  try {
+    await deleteUser(user);
+    showAuthCard();
+    setMessage("Your account was deleted.", "ok");
+  } catch (err) {
+    console.error(err);
+    if (err && err.code === "auth/requires-recent-login") {
+      try {
+        await signOut(auth);
+      } catch (err2) {
+        console.error(err2);
+      }
+      showAuthCard();
+      setMessage("Log in again, then press Delete this account.", "error");
+    } else {
+      setVerifyMessage("Could not delete the account. Try again later.", "error");
+    }
+  }
+});
+
+// Back from the mail app? Check again when the page becomes visible.
+let lastAutoCheck = 0;
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible") return;
+  if (!verifyUser || !auth.currentUser) return;
+  if (verifyCard.classList.contains("hidden")) return;
+  if (Date.now() - lastAutoCheck < 10000) return;
+  lastAutoCheck = Date.now();
+  try {
+    await auth.currentUser.reload();
+    const fresh = auth.currentUser;
+    if (fresh && fresh.emailVerified) await openDashboardAfterVerify(fresh);
+  } catch (err) {
+    // Quiet check. The member can press the button to see the error.
+  }
+});
+
+/* ---------- Login and register ---------- */
+function handleLoginError(err, email) {
+  const code = err && err.code ? String(err.code) : "";
+  if (WRONG_LOGIN_CODES.includes(code)) {
+    const result = recordFailedLogin(email);
+    if (result.locked) {
+      setMessage("Too many tries. Wait " + formatWait(result.waitMs) + " before you try again.", "error");
+    } else {
+      setMessage(
+        `Wrong email or password. ${result.triesLeft} ${result.triesLeft === 1 ? "try" : "tries"} left.`,
+        "error"
+      );
+    }
+    return;
+  }
+  if (code === "auth/too-many-requests") {
+    setMessage("Too many tries. Wait before you try again.", "error");
+    return;
+  }
+  setMessage(ERROR_TEXT[code] || "Something went wrong. Try again.", "error");
 }
 
 form.addEventListener("submit", async (e) => {
@@ -143,56 +496,102 @@ form.addEventListener("submit", async (e) => {
   const email = $("email").value.trim();
   const password = $("password").value;
 
-  if (mode === "register" && name.length < 2) {
-    setMessage("Enter a display name with 2 or more characters.", "error");
-    return;
-  }
-  if (!email) {
-    setMessage("Enter your email address.", "error");
-    return;
-  }
-  if (password.length < 6) {
-    setMessage("The password must have 6 or more characters.", "error");
-    return;
-  }
-  if (mode === "register" && !agree.checked) {
-    setMessage("You must be 16 or older and agree to the Terms and Privacy Policy.", "error");
-    return;
+  if (mode === "register") {
+    if (name.length < 2) {
+      setMessage("Enter a display name with 2 or more characters.", "error");
+      return;
+    }
+    if (!email) {
+      setMessage("Enter your email address.", "error");
+      return;
+    }
+    if (password.length < PASSWORD_MIN) {
+      setMessage("The password must have 8 or more characters.", "error");
+      return;
+    }
+    if (password.length > PASSWORD_MAX) {
+      setMessage("The password must have 128 or fewer characters.", "error");
+      return;
+    }
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setMessage("The password must have at least one letter and one number.", "error");
+      return;
+    }
+    if (!agree.checked) {
+      setMessage("You must be 16 or older and agree to the Terms and Privacy Policy.", "error");
+      return;
+    }
+  } else {
+    if (!email) {
+      setMessage("Enter your email address.", "error");
+      return;
+    }
+    if (!password) {
+      setMessage("Enter your password.", "error");
+      return;
+    }
+    // Locked after 4 failed tries: do not even contact Firebase.
+    const lock = readLock(email);
+    if (lock.lockedUntil > Date.now()) {
+      setMessage("Too many tries. Wait " + formatWait(lock.lockedUntil - Date.now()) + " before you try again.", "error");
+      return;
+    }
   }
 
   submitBtn.disabled = true;
   setMessage(mode === "login" ? "Logging in..." : "Creating your account...", "info");
 
-  try {
-    if (mode === "login") {
+  if (mode === "login") {
+    try {
       await signInWithEmailAndPassword(auth, email, password);
-      location.href = "dashboard.html";
-    } else {
-      registering = true;
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      clearLock(email);
+      submitBtn.disabled = false;
+      // onAuthStateChanged opens the dashboard, or the verify screen when the email is not verified yet.
+    } catch (err) {
+      console.error(err);
+      handleLoginError(err, email);
+      submitBtn.disabled = false;
+    }
+    return;
+  }
+
+  // Register: make the login, save the display name and send the confirmation link.
+  // The profile and the member pass are made only after the email is verified.
+  registering = true;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    try {
       await updateProfile(cred.user, { displayName: name });
-      await createProfile(cred.user.uid, name, email);
-      // Send the confirmation link. The dashboard shows a small banner until the address is verified.
+    } catch (err) {
+      console.error("Display name update failed:", err);
+    }
+    let sent = true;
+    try {
+      await sendEmailVerification(cred.user);
+      setCooldown(resendKey(cred.user.uid), RESEND_COOLDOWN_MS);
+    } catch (err) {
+      console.error("Verification email failed:", err);
+      sent = false;
+    }
+    registering = false;
+    submitBtn.disabled = false;
+    if (hasVerifyPanel) {
+      showVerifyPanel(cred.user);
+      if (!sent) setVerifyMessage("We could not send the email. Press Send a new link.", "error");
+    } else {
+      // Cached older page: sign out and ask to reload, so the verify screen can open.
       try {
-        await sendEmailVerification(cred.user);
+        await signOut(auth);
       } catch (err) {
-        console.error("Verification email failed:", err);
+        console.error(err);
       }
-      registering = false;
-      location.href = "dashboard.html";
+      setMessage("Account created. Reload the page to verify your email.", "ok");
     }
   } catch (err) {
     console.error(err);
     registering = false;
-
-    // The login account exists, but the profile step failed. The dashboard finishes the setup.
-    if (mode === "register" && auth.currentUser) {
-      location.href = "dashboard.html";
-      return;
-    }
-
-    setMessage(ERROR_TEXT[err.code] || "Something went wrong. Try again.", "error");
     submitBtn.disabled = false;
+    setMessage(ERROR_TEXT[err && err.code] || "Something went wrong. Try again.", "error");
   }
 });
 
@@ -208,16 +607,29 @@ forgotLink.addEventListener("click", async (e) => {
     return;
   }
 
+  const wait = resetWait(email);
+  if (wait > 0) {
+    setMessage("Wait " + formatWait(wait) + " before you ask for a new reset link.", "error");
+    return;
+  }
+
   setMessage("Sending reset link...", "info");
   try {
     await sendPasswordResetEmail(auth, email);
+    setCooldown(resetKey(email), RESET_COOLDOWN_MS);
     setMessage("If this email has an account, a reset link is on the way. Check your inbox.", "ok");
   } catch (err) {
     console.error(err);
-    if (err.code === "auth/user-not-found") {
+    if (err && err.code === "auth/user-not-found") {
+      setCooldown(resetKey(email), RESET_COOLDOWN_MS);
       setMessage("If this email has an account, a reset link is on the way. Check your inbox.", "ok");
+    } else if (err && err.code === "auth/too-many-requests") {
+      setCooldown(resetKey(email), RESET_THROTTLE_MS);
+      setMessage("Too many emails sent. Wait before you try again.", "error");
+    } else if (err && err.code === "auth/invalid-email") {
+      setMessage("This email address is not valid.", "error");
     } else {
-      setMessage(ERROR_TEXT[err.code] || "Could not send the email. Try again later.", "error");
+      setMessage("Could not send the email. Try again later.", "error");
     }
   }
 });
