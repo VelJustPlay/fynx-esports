@@ -292,8 +292,9 @@ section.block + section.block { border-top: 1px solid var(--line); }
   font-size: 0.88rem;
 }
 
-.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; }
 .site-footer a:hover { color: var(--text); }
+.footer-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 
 /* ---------- Auth pages ---------- */
 .auth-wrap {
@@ -365,6 +366,32 @@ section.block + section.block { border-top: 1px solid var(--line); }
   background-size: 14px;
 }
 .field textarea { min-height: 110px; resize: vertical; }
+
+.forgot-row { margin: -8px 0 10px; font-size: 0.85rem; }
+.forgot-row a { color: var(--accent-2); }
+.forgot-row a:hover { text-decoration: underline; }
+
+.field .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin-bottom: 0;
+  cursor: pointer;
+}
+.field .check input[type="checkbox"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.field .check a { color: var(--accent-2); }
+.field .check a:hover { text-decoration: underline; }
 
 .form-msg { min-height: 22px; font-size: 0.9rem; margin: 4px 0 10px; }
 .form-msg.error { color: var(--danger); }
@@ -481,6 +508,15 @@ section.block + section.block { border-top: 1px solid var(--line); }
 }
 
 .notice code { background: rgba(0, 0, 0, 0.35); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+.notice.verify-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.verify-notice .btn { border-color: rgba(251, 191, 36, 0.5); color: var(--warn); }
+.verify-notice .btn:hover { background: rgba(251, 191, 36, 0.12); }
 
 .hidden { display: none !important; }
 
@@ -1021,6 +1057,30 @@ label.btn { cursor: pointer; }
   .dash-user h1 { font-size: 1.35rem; }
   .avatar { width: 48px; height: 48px; font-size: 1.1rem; }
   .avatar-lg { width: 72px; height: 72px; font-size: 1.5rem; }
+}
+
+/* ---------- Legal pages ---------- */
+.legal-page { padding: 52px 0 80px; }
+.legal-card { max-width: 860px; margin: 0 auto; }
+.legal-card h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); margin: 0 0 6px; text-transform: uppercase; }
+.legal-updated { color: var(--muted); font-size: 0.85rem; margin: 0 0 22px; }
+.panel.legal-card h2 {
+  font-size: 1.12rem;
+  margin: 30px 0 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.panel.legal-card h2:first-of-type { margin-top: 22px; }
+.legal-card p, .legal-card li { color: var(--muted); font-size: 0.94rem; line-height: 1.7; }
+.legal-card p { margin: 0 0 12px; }
+.legal-card ul { margin: 0 0 14px; padding-left: 20px; }
+.legal-card li { margin-bottom: 6px; }
+.legal-card strong { color: var(--text); }
+.legal-card a { color: var(--accent-2); }
+.legal-card a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .legal-page { padding: 34px 0 60px; }
 }
 
 /* Respect users who ask for less motion */

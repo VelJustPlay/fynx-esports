@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222a">
+  <link rel="stylesheet" href="css/style.css?v=20261222b">
 </head>
 <body>
   <header class="site-header">
@@ -39,6 +39,11 @@
           <span class="badge badge-role-member" id="roleBadge">Member</span>
           <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Log out</button>
         </div>
+      </div>
+
+      <div class="notice verify-notice hidden" id="verifyNotice">
+        <span>Please verify your email. Open the link we sent to your inbox.</span>
+        <button class="btn btn-ghost btn-sm" id="resendVerifyBtn" type="button">Resend email</button>
       </div>
 
       <!-- Manage members (Owner and Admin): small bar, opens on click -->
@@ -221,11 +226,11 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> FYNX Esports</span>
-      <span><a href="index.html">Home</a> · <a href="index.html#tickets">Tickets</a></span>
+      <span class="footer-links"><a href="index.html">Home</a><a href="index.html#tickets">Tickets</a><a href="imprint.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
     </div>
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script type="module" src="js/dashboard.js?v=20261222a"></script>
+  <script type="module" src="js/dashboard.js?v=20261222b"></script>
 </body>
 </html>

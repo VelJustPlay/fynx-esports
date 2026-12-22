@@ -2,7 +2,7 @@
 import { auth, db, isConfigured } from "./firebase.js";
 import {
   onAuthStateChanged, signOut, updateProfile, deleteUser,
-  EmailAuthProvider, reauthenticateWithCredential
+  sendEmailVerification, EmailAuthProvider, reauthenticateWithCredential
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
@@ -140,6 +140,10 @@ if (!isConfigured) {
     renderPass();
     renderProfile();
 
+    // Ask for email verification until the address is confirmed.
+    const verifyBox = $("verifyNotice");
+    if (verifyBox) verifyBox.classList.toggle("hidden", !!user.emailVerified);
+
     // Remember the last login for the Owner's account list.
     try {
       await updateDoc(doc(db, "users", user.uid), { lastLoginAt: serverTimestamp() });
@@ -254,6 +258,23 @@ function renderProfile() {
 async function logout() {
   if (isConfigured) await signOut(auth);
   location.href = "index.html";
+}
+
+// Resend the verification link.
+const resendVerifyBtn = $("resendVerifyBtn");
+if (resendVerifyBtn) {
+  resendVerifyBtn.addEventListener("click", async () => {
+    if (!currentUser || !isConfigured) return;
+    resendVerifyBtn.disabled = true;
+    try {
+      await sendEmailVerification(currentUser);
+      toast("Verification email sent. Check your inbox.");
+    } catch (err) {
+      console.error(err);
+      toast("Could not send the email. Try again later.");
+    }
+    resendVerifyBtn.disabled = false;
+  });
 }
 
 $("logoutBtn").addEventListener("click", logout);

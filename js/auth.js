@@ -3,6 +3,8 @@ import { auth, db, isConfigured } from "./firebase.js";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   updateProfile,
   signOut,
   onAuthStateChanged
@@ -23,6 +25,10 @@ const submitBtn = $("submitBtn");
 const formMsg = $("formMsg");
 const switchText = $("switchText");
 const form = $("authForm");
+const forgotRow = $("forgotRow");
+const forgotLink = $("forgotLink");
+const agreeField = $("agreeField");
+const agree = $("agree");
 
 let mode = "login"; // "login" | "register"
 let registering = false;
@@ -50,6 +56,8 @@ function setMode(next) {
   tabLogin.classList.toggle("active", isLogin);
   tabRegister.classList.toggle("active", !isLogin);
   nameField.classList.toggle("hidden", isLogin);
+  forgotRow.classList.toggle("hidden", !isLogin);
+  agreeField.classList.toggle("hidden", isLogin);
 
   formTitle.textContent = isLogin ? "Welcome back" : "Join FYNX";
   formSub.textContent = isLogin
@@ -142,6 +150,10 @@ form.addEventListener("submit", async (e) => {
     setMessage("The password must have 6 or more characters.", "error");
     return;
   }
+  if (mode === "register" && !agree.checked) {
+    setMessage("You must be 16 or older and agree to the Terms and Privacy Policy.", "error");
+    return;
+  }
 
   submitBtn.disabled = true;
   setMessage(mode === "login" ? "Logging in..." : "Creating your account...", "info");
@@ -155,6 +167,12 @@ form.addEventListener("submit", async (e) => {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(cred.user, { displayName: name });
       await createProfile(cred.user.uid, name, email);
+      // Send the confirmation link. The dashboard shows a small banner until the address is verified.
+      try {
+        await sendEmailVerification(cred.user);
+      } catch (err) {
+        console.error("Verification email failed:", err);
+      }
       registering = false;
       location.href = "dashboard.html";
     }
@@ -170,5 +188,31 @@ form.addEventListener("submit", async (e) => {
 
     setMessage(ERROR_TEXT[err.code] || "Something went wrong. Try again.", "error");
     submitBtn.disabled = false;
+  }
+});
+
+// Forgot password: send a reset link to the email in the form.
+forgotLink.addEventListener("click", async (e) => {
+  e.preventDefault();
+  if (!isConfigured) return;
+
+  const email = $("email").value.trim();
+  if (!email) {
+    setMessage("Enter your email first, then click Forgot password.", "error");
+    $("email").focus();
+    return;
+  }
+
+  setMessage("Sending reset link...", "info");
+  try {
+    await sendPasswordResetEmail(auth, email);
+    setMessage("If this email has an account, a reset link is on the way. Check your inbox.", "ok");
+  } catch (err) {
+    console.error(err);
+    if (err.code === "auth/user-not-found") {
+      setMessage("If this email has an account, a reset link is on the way. Check your inbox.", "ok");
+    } else {
+      setMessage(ERROR_TEXT[err.code] || "Could not send the email. Try again later.", "error");
+    }
   }
 });
