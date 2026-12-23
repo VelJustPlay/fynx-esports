@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261225a">
+  <link rel="stylesheet" href="css/style.css?v=20261225b">
 </head>
 <body>
   <header class="site-header">
@@ -42,7 +42,7 @@
         This page is not available right now. Please try again later.
       </div>
 
-      <div class="dash-shell">
+      <div class="dash-shell" data-sec="overview">
         <!-- Sidebar: account, sections and quick actions -->
         <aside class="dash-side" aria-label="Your dashboard menu">
           <div class="side-user">
@@ -215,8 +215,9 @@
                 <h2 class="sec-title">Tickets</h2>
                 <p class="sec-sub">Open a ticket and follow the replies. Staff see every ticket here.</p>
               </div>
+              <button class="btn btn-primary btn-sm tickets-new-btn" id="newTicketToggle" type="button" aria-expanded="false" aria-controls="newTicketPanel">New ticket</button>
             </div>
-            <div class="tickets-grid">
+            <div class="tickets-grid" id="ticketsGrid">
               <div class="tickets-side">
                 <!-- Ticket list: staff see every ticket, members see their own tickets -->
                 <div class="panel rise">
@@ -233,7 +234,7 @@
                 </div>
 
                 <!-- New ticket -->
-                <div class="panel rise">
+                <div class="panel rise new-ticket-panel" id="newTicketPanel">
                   <h2>New ticket</h2>
                   <form id="newTicketForm" novalidate>
                     <div class="field">
@@ -265,12 +266,17 @@
                 <p class="empty" id="threadEmpty">Select a ticket to read the replies.</p>
 
                 <div class="hidden" id="thread">
-                  <div class="thread-head">
-                    <div>
-                      <h2 id="threadTitle">Ticket</h2>
-                      <p class="thread-sub" id="threadSub"></p>
+                  <div class="thread-top">
+                    <button class="thread-back" id="threadBack" type="button" aria-label="Back to tickets" title="Back to tickets">
+                      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                    </button>
+                    <div class="thread-head">
+                      <div>
+                        <h2 id="threadTitle">Ticket</h2>
+                        <p class="thread-sub" id="threadSub"></p>
+                      </div>
+                      <span class="badge" id="threadStatus">open</span>
                     </div>
-                    <span class="badge" id="threadStatus">open</span>
                   </div>
 
                   <div id="staffControls" class="thread-actions hidden" style="margin-bottom: 16px;">
@@ -426,6 +432,7 @@
                   <p class="hint">JPG or PNG, up to 8 MB. The photo is cropped to a square.</p>
                 </div>
               </div>
+              <p class="form-section-title">Public profile</p>
               <div class="form-row">
                 <div class="field">
                   <label for="displayName">Display name</label>
@@ -436,22 +443,23 @@
                   <input id="gameId" type="text" maxlength="60" placeholder="In-game name or ID" autocomplete="off">
                 </div>
               </div>
+              <p class="form-section-title">Social links <span class="opt">optional</span></p>
               <div class="event-form-row">
                 <div class="field">
-                  <label for="twitch">Twitch (optional)</label>
+                  <label for="twitch">Twitch</label>
                   <input id="twitch" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
                 </div>
                 <div class="field">
-                  <label for="youtube">YouTube (optional)</label>
+                  <label for="youtube">YouTube</label>
                   <input id="youtube" type="text" maxlength="200" placeholder="channel or link" autocomplete="off">
                 </div>
                 <div class="field">
-                  <label for="xLink">X (optional)</label>
+                  <label for="xLink">X</label>
                   <input id="xLink" type="text" maxlength="200" placeholder="username or link" autocomplete="off">
                 </div>
               </div>
               <p class="form-msg" id="profileMsg" role="alert"></p>
-              <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save profile</button>
+              <button class="btn btn-primary btn-sm profile-save-btn" id="saveProfileBtn" type="button">Save profile</button>
             </div>
           </section>
 
@@ -509,7 +517,8 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script src="js/ui.js?v=20261223a"></script>
-  <script type="module" src="js/dashboard.js?v=20261224d"></script>
+  <script src="js/ui.js?v=20261225b"></script>
+  <script type="module" src="js/dashboard.js?v=20261225b"></script>
+  <script src="js/update.js?v=20261225b"></script>
 </body>
 </html>

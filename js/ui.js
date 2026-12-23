@@ -1,9 +1,10 @@
 // FYNX Esports - page layout helpers. No account data here.
 // 1. Main menu button on phones.
-// 2. Dashboard sections: show one part at a time, keep deep links (#tickets) and
-//    scroll to the ticket thread on phones.
-// 3. When sign-in is not set up, hide the empty dashboard section menu.
-// 4. Member count for Owner and Admin: read the count that the account script
+// 2. Dashboard sections: show one part at a time, keep deep links (#tickets).
+//    On phones the other screens hide the account card and news (see style.css).
+// 3. Ticket form on phones: the New ticket button opens and closes the form.
+// 4. When sign-in is not set up, hide the empty dashboard section menu.
+// 5. Member count for Owner and Admin: read the count that the account script
 //    writes and show it in the Members title and the Members menu item.
 (function () {
   "use strict";
@@ -70,6 +71,11 @@
       sections.forEach(function (s) {
         s.classList.toggle("is-off", s.getAttribute("data-sec") !== name);
       });
+      var shell = document.querySelector(".dash-shell");
+      if (shell) shell.setAttribute("data-sec", name);
+      try {
+        window.dispatchEvent(new CustomEvent("fynx:section", { detail: name }));
+      } catch (err) {}
       if (activeBtn) centerChip(activeBtn);
       if (scroll) {
         var main = document.getElementById("dashMain");
@@ -97,20 +103,27 @@
     var start = (location.hash || "").replace("#", "");
     if (start === "membersBody") start = "members";
     show(start || "overview", false);
+  }
 
-    // On phones the ticket thread shows below the ticket list: scroll to it.
-    var thread = document.getElementById("threadPanel");
-    var list = document.getElementById("ticketList");
-    if (thread && list) {
-      list.addEventListener("click", function (e) {
-        if (!e.target.closest || !e.target.closest(".ticket-item")) return;
-        if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
-          setTimeout(function () {
-            thread.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-          }, 180);
-        }
-      });
-    }
+  /* ---------- Ticket form on phones ---------- */
+  function initTicketForm() {
+    var btn = document.getElementById("newTicketToggle");
+    var panel = document.getElementById("newTicketPanel");
+    if (!btn || !panel) return;
+    var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+    btn.addEventListener("click", function () {
+      var open = !panel.classList.contains("open");
+      panel.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      btn.textContent = open ? "Close form" : "New ticket";
+      if (!open) return;
+      setTimeout(function () {
+        panel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+        var first = panel.querySelector("input, select, textarea");
+        if (first) first.focus({ preventScroll: true });
+      }, 60);
+    });
   }
 
   /* ---------- Sign-in not set up: hide the empty dashboard menu ---------- */
@@ -158,6 +171,7 @@
 
   initMenu();
   initSections();
+  initTicketForm();
   initConfigNotice();
   initMemberCount();
 })();

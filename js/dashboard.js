@@ -707,15 +707,17 @@ function renderMembers() {
 
     // Controls: Message and View profile for all. Role dropdown and Remove for Owner/Admin.
     const controls = el("div", "member-controls");
+    const actions = el("div", "member-actions");
     const msgBtn = el("button", "btn btn-ghost btn-sm", "Message");
     msgBtn.type = "button";
     msgBtn.title = "Write a message for this member in the team chat";
     msgBtn.addEventListener("click", () => messageMember(u));
-    controls.appendChild(msgBtn);
+    actions.appendChild(msgBtn);
     const viewBtn = el("button", "btn btn-ghost btn-sm", "View profile");
     viewBtn.type = "button";
     viewBtn.addEventListener("click", () => openProfileModal(u));
-    controls.appendChild(viewBtn);
+    actions.appendChild(viewBtn);
+    controls.appendChild(actions);
     if (!canManageRoles) {
       row.appendChild(controls);
       list.appendChild(row);
@@ -780,15 +782,17 @@ function renderMembers() {
         }
       });
     }
-    controls.appendChild(roleWrap);
+    const admin = el("div", "member-admin");
+    admin.appendChild(roleWrap);
 
     if (profile.role === "owner" && u.id !== currentUser.uid) {
       const delBtn = el("button", "btn btn-danger btn-sm member-delete", "Remove");
       delBtn.type = "button";
       delBtn.title = "Delete this account and block its login";
       delBtn.addEventListener("click", () => removeMember(u, delBtn));
-      controls.appendChild(delBtn);
+      admin.appendChild(delBtn);
     }
+    controls.appendChild(admin);
 
     row.appendChild(controls);
     list.appendChild(row);
@@ -1454,6 +1458,7 @@ function renderTicketList() {
   for (const t of shown) {
     const item = el("button", "ticket-item" + (t.id === activeId ? " active" : ""));
     item.type = "button";
+    item.dataset.ticketId = t.id;
     item.appendChild(el("strong", "", t.title || "(no title)"));
 
     const meta = el("div", "meta");
@@ -1540,7 +1545,43 @@ $("newTicketForm").addEventListener("submit", async (e) => {
 });
 
 /* ---------- Thread ---------- */
-function closeThread() {
+// On phones the open ticket covers the screen, like a chat room.
+// On computers the thread shows beside the ticket list.
+const ticketMobile = window.matchMedia ? window.matchMedia("(max-width: 900px)") : { matches: false };
+let ticketHistory = false;
+
+function setTicketView(open) {
+  const grid = $("ticketsGrid");
+  if (!grid) return;
+  grid.classList.toggle("ticket-view-thread", !!open);
+  document.body.classList.toggle("ticket-room-open", !!open);
+  // The section has a small entrance transform. Remove it while the ticket is
+  // open, so the fixed ticket view covers the whole screen.
+  const sec = grid.closest ? grid.closest(".dash-sec") : null;
+  if (sec) sec.classList.toggle("ticket-open", !!open);
+  // Lock the page behind the full-screen ticket view on phones.
+  document.documentElement.style.overflow = open && ticketMobile.matches ? "hidden" : "";
+  if (open) $("threadPanel").scrollTop = 0;
+}
+
+// Rotate or resize the phone while a ticket is open: update the view and the lock.
+if (ticketMobile.addEventListener) {
+  ticketMobile.addEventListener("change", () => {
+    if (activeId) setTicketView(true);
+  });
+}
+
+// Phone: the system Back button closes the open ticket, like the Messages page.
+window.addEventListener("popstate", () => {
+  if (!ticketHistory) return;
+  const state = history.state;
+  if (state && state.fynxTicket) return;
+  ticketHistory = false;
+  if (activeId) closeThread(true);
+});
+
+function closeThread(fromHistory) {
+  const lastId = activeId;
   if (threadUnsub) {
     threadUnsub();
     threadUnsub = null;
@@ -1548,7 +1589,30 @@ function closeThread() {
   activeId = null;
   $("thread").classList.add("hidden");
   $("threadEmpty").classList.remove("hidden");
+  setTicketView(false);
+  renderTicketList();
+  if (ticketHistory && !fromHistory) {
+    ticketHistory = false;
+    try { history.back(); } catch (err) {}
+  }
+  if (lastId && ticketMobile.matches) {
+    const item = Array.prototype.slice.call(document.querySelectorAll(".ticket-item"))
+      .find((n) => n.dataset.ticketId === lastId);
+    if (item) item.focus({ preventScroll: true });
+  }
 }
+
+// Back button in the phone ticket view: close the ticket and show the list.
+$("threadBack").addEventListener("click", () => {
+  closeThread();
+  const sec = document.querySelector('.dash-sec[data-sec="tickets"]');
+  if (sec) sec.scrollIntoView({ block: "start" });
+});
+
+// Another dashboard screen opened: close the open ticket on phones.
+window.addEventListener("fynx:section", (e) => {
+  if (e.detail !== "tickets" && activeId) closeThread();
+});
 
 // Update the status badge and the close/reopen/delete buttons of the open ticket.
 function syncThreadStatus(ticket) {
@@ -1633,6 +1697,17 @@ function openTicket(id) {
     `${ticket.category || "General"} · by ${ticket.authorName || "Member"} · ${formatDate(tsMillis(ticket.createdAt))}`;
   syncThreadStatus(ticket);
   showMsg($("replyMsg"), "");
+  setTicketView(true);
+  if (ticketMobile.matches) {
+    // One history entry for the open ticket, so system Back returns to the list.
+    if (!ticketHistory) {
+      try {
+        history.pushState({ fynxTicket: 1 }, "", location.href);
+        ticketHistory = true;
+      } catch (err) {}
+    }
+    $("threadBack").focus({ preventScroll: true });
+  }
 
   if (threadUnsub) {
     threadUnsub();
