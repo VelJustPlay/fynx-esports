@@ -41,8 +41,12 @@ let dmUnsub = null;
 let publicReady = false;
 let dmReady = false;
 let forceScroll = false;
+let roomVisible = true;
+let roomPushed = false;
 const knownPublic = new Set();
 const knownDm = new Set();
+const mobileQuery = window.matchMedia("(max-width: 820px)");
+const ALL_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
 
 const ROLE_INFO = {
   owner: { badge: "Owner", cls: "role-owner" },
@@ -83,6 +87,22 @@ function formatDate(ms) {
   return sameDay
     ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+// Small day label above the messages: Today, Yesterday or the date.
+function dayLabel(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const now = new Date();
+  const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((startOf(now) - startOf(d)) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString([], {
+    day: "numeric",
+    month: "short",
+    year: d.getFullYear() === now.getFullYear() ? undefined : "numeric"
+  });
 }
 
 function el(tag, className, text) {
@@ -185,7 +205,7 @@ function renderUnread() {
   const seen = seenAt();
   const count = publicMsgs.filter((m) => m.authorId !== currentUser.uid && tsMillis(m.createdAt) > seen).length;
   badge.textContent = count > 99 ? "99+" : String(count);
-  badge.classList.toggle("hidden", count === 0 || active.type === "all");
+  badge.classList.toggle("hidden", count === 0 || (active.type === "all" && roomVisible));
 }
 
 /* ---------- Login check (same as the dashboard) ---------- */
@@ -250,7 +270,6 @@ if (!isConfigured) {
     }
 
     $("chatMain").hidden = false;
-    renderAvatar($("chatMe"), profile.avatar, profile.displayName);
     await loadMembers();
     watchPublic();
     openFromUrl();
@@ -331,7 +350,59 @@ function openFromUrl() {
   const dmUid = new URLSearchParams(location.search).get("dm");
   const peer = dmUid ? members.find((m) => m.id === dmUid) : null;
   if (peer && currentUser && peer.id !== currentUser.uid) openDm(peer);
-  else openAll();
+  // On phones the page starts on the chat list. Desktops show the room at once.
+  else openAll(!mobileQuery.matches);
+}
+
+// On phones the page has two views: the chat list and one open chat.
+// Desktops show both parts side by side, so the class makes no difference there.
+function setView(view) {
+  const app = $("chatApp");
+  if (!app) return;
+  const list = view === "list";
+  const changed = list === roomVisible;
+  app.classList.toggle("chat-view-list", list);
+  app.classList.toggle("chat-view-room", !list);
+  document.body.classList.toggle("chat-room-open", !list && mobileQuery.matches);
+  roomVisible = !list;
+  // A room always opens at the newest message.
+  if (roomVisible) forceScroll = true;
+  if (roomVisible && active.type === "all") markAllSeen();
+  renderUnread();
+
+  // Phones: move the focus to the new view, so it is not lost on the hidden button.
+  if (changed && mobileQuery.matches) {
+    const target = list
+      ? (document.querySelector(".dm-item.active") || $("roomAll"))
+      : $("chatBack");
+    if (target) target.focus({ preventScroll: true });
+  }
+}
+
+// Keep the address bar in sync. On phones a chat opened from the list also gets
+// its own history entry, so the system Back button returns to the chat list.
+function updateUrlDm(peerId, push) {
+  try {
+    const url = new URL(location.href);
+    if (peerId) url.searchParams.set("dm", peerId);
+    else url.searchParams.delete("dm");
+    const href = url.pathname + url.search + url.hash;
+    if (push) {
+      roomPushed = true;
+      history.pushState({ fynxChat: 1 }, "", href);
+    } else {
+      roomPushed = false;
+      history.replaceState(null, "", href);
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function showList() {
+  setView("list");
+  updateUrlDm(null);
+  window.scrollTo(0, 0);
 }
 
 function setRoomHeader() {
@@ -339,7 +410,7 @@ function setRoomHeader() {
   const badge = $("peerBadge");
   if (active.type === "dm" && active.peer) {
     const peer = members.find((m) => m.id === active.peer.id) || active.peer;
-    avatar.classList.remove("hidden");
+    avatar.classList.remove("hidden", "chat-group");
     renderAvatar(avatar, peer.avatar || "", peer.displayName || "Member");
     $("roomTitle").textContent = peer.displayName || "Member";
     $("roomSub").textContent = "Private message";
@@ -348,16 +419,18 @@ function setRoomHeader() {
     badge.className = "badge badge-" + roleInfo(role).cls;
     $("msgInput").placeholder = "Message " + (peer.displayName || "member") + "...";
   } else {
-    avatar.classList.add("hidden");
-    avatar.innerHTML = "";
+    avatar.classList.remove("hidden");
+    avatar.classList.add("chat-group");
+    avatar.innerHTML = ALL_ICON;
     badge.className = "badge hidden";
     $("roomTitle").textContent = "All messages";
-    $("roomSub").textContent = "Open to all logged-in FYNX members";
+    $("roomSub").textContent = "Open to all FYNX members";
     $("msgInput").placeholder = "Write a message for all members...";
   }
 }
 
-function openAll() {
+function openAll(showRoom = true) {
+  const fromList = showRoom && mobileQuery.matches && !roomVisible;
   active = { type: "all", peer: null };
   if (dmUnsub) {
     dmUnsub();
@@ -369,13 +442,14 @@ function openAll() {
   $("roomAll").classList.add("active");
   setRoomHeader();
   renderDmList();
-  markAllSeen();
-  renderUnread();
+  setView(showRoom ? "room" : "list");
   renderMessages();
-  focusInput();
+  if (showRoom) updateUrlDm(null, fromList);
+  if (roomVisible) focusInput();
 }
 
 function openDm(peer) {
+  const fromList = mobileQuery.matches && !roomVisible;
   active = { type: "dm", peer };
   if (dmUnsub) {
     dmUnsub();
@@ -387,29 +461,39 @@ function openDm(peer) {
   $("roomAll").classList.remove("active");
   setRoomHeader();
   renderDmList();
+  setView("room");
   renderMessages();
   subscribeDm(peer.id);
   focusInput();
 
   // Keep the address bar in sync, so a reload opens the same chat.
-  try {
-    const url = new URL(location.href);
-    url.searchParams.set("dm", peer.id);
-    history.replaceState(null, "", url);
-  } catch (err) {
-    console.error(err);
-  }
+  updateUrlDm(peer.id, fromList);
 }
 
 $("roomAll").addEventListener("click", () => {
-  openAll();
-  try {
-    const url = new URL(location.href);
-    url.searchParams.delete("dm");
-    history.replaceState(null, "", url);
-  } catch (err) {
-    console.error(err);
+  openAll(true);
+});
+
+// Phone back button: return to the chat list (and the history entry it came from).
+$("chatBack").addEventListener("click", () => {
+  if (roomPushed) {
+    roomPushed = false;
+    history.back();
+  } else {
+    showList();
   }
+});
+
+// Phone system Back: close the open chat first, then leave the page.
+window.addEventListener("popstate", () => {
+  if (!mobileQuery.matches) return;
+  roomPushed = false;
+  if (roomVisible) showList();
+});
+
+// Rotate or resize the window: keep the page lock in sync with the phone layout.
+mobileQuery.addEventListener("change", () => {
+  document.body.classList.toggle("chat-room-open", roomVisible && mobileQuery.matches);
 });
 
 function focusInput() {
@@ -439,7 +523,7 @@ function watchPublic() {
     publicMsgs = msgs;
 
     if (active.type === "all") {
-      markAllSeen();
+      if (roomVisible) markAllSeen();
       renderMessages();
     }
     renderUnread();
@@ -497,7 +581,14 @@ function renderMessages() {
     return;
   }
 
+  let lastDay = "";
   for (const m of msgs) {
+    const ms = tsMillis(m.createdAt);
+    const day = dayLabel(ms);
+    if (day && day !== lastDay) {
+      list.appendChild(el("div", "msg-day", day));
+      lastDay = day;
+    }
     const mine = m.authorId === currentUser.uid;
     const row = el("div", "msg-row" + (mine ? " own" : ""));
     const avatar = el("div", "avatar msg-avatar");
@@ -506,12 +597,12 @@ function renderMessages() {
 
     const main = el("div", "msg-main");
     const meta = el("div", "msg-meta");
-    meta.appendChild(el("strong", "", m.authorName || "Member"));
+    meta.appendChild(el("strong", "", mine ? "You" : (m.authorName || "Member")));
     const role = m.authorRole || "member";
     if (isAll && !mine && role !== "member" && ROLE_INFO[role]) {
       meta.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
     }
-    meta.appendChild(el("span", "msg-time", formatDate(tsMillis(m.createdAt))));
+    meta.appendChild(el("span", "msg-time", formatDate(ms)));
     if (mine || (isAll && isStaff())) {
       const del = el("button", "chat-link danger msg-del", "Delete");
       del.type = "button";
