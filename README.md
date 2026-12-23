@@ -53,6 +53,12 @@ The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/fa
 5. Open **Build > Firestore Database**, click **Create database**, and pick a location.
 6. Open the **Rules** tab, paste all of `firestore.rules`, and click **Publish**.
 
+- **Site updates:** every page loads `js/update.js`. It reads `version.json` from the site and compares it with the page version (`PAGE_VERSION` in `js/update.js`).
+  - **Big update:** when `version.json` has `"major": true`, a popup shows on every page with the title, the text and the download button from `version.json`. The popup has no close button and ignores Escape and clicks on the dark background. It closes only after the member clicks the download link. The browser then remembers that this member saw the big version, so the popup does not show again.
+  - **Small update:** when the site has a newer version than the open page, a small **Update available** button shows at the bottom left. Clicking it reloads the page. A member can ignore it.
+  - **Automatic version bump:** the GitHub Actions workflow `site-version.yml` adds 1 to the last number of `version.json` (and to `PAGE_VERSION` in `js/update.js`) on every push that changes the site files. Open pages then show the small Update button. The workflow commit message has `[skip ci]`, so it does not start again.
+  - **Make a big update:** set `"major": true`, the `title`, `message`, `buttonText`, `downloadUrl` and `releaseUrl` in `version.json`. Set `"major": false` later to stop the popup for new visitors.
+
 **Important:** if you already published older rules, publish the new `firestore.rules` again. The rules require a verified email for every read and write, and they keep email addresses in the private `emails/{uid}` collection (only the member and the Owner can read them). Profile photos, member passes, roles and account delete need the new rules. Without the new rules, new accounts cannot get a member pass. After you publish the rules, open the dashboard once as the Owner and open **Members**. This moves old email addresses from `users` to `emails` and removes them from `users`.
 
 No Cloud Storage is needed. Photos go to Firestore as small text images, so the free Spark plan is enough.

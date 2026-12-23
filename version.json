@@ -1,0 +1,9 @@
+{
+  "version": "2.0.1",
+  "major": true,
+  "title": "FYNX Version 2 is here",
+  "message": "Download the new FYNX app. It has member worth, the FX coin, leaderboards and the daily streak with fire.",
+  "buttonText": "Download for Windows",
+  "downloadUrl": "https://github.com/VelJustPlay/fynx-esports/releases/download/v2.0.1/FYNX-Esports-Setup-2.0.1.exe",
+  "releaseUrl": "https://github.com/VelJustPlay/fynx-esports/releases/tag/v2.0.1"
+}
