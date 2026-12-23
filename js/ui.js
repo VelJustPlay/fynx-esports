@@ -3,6 +3,8 @@
 // 2. Dashboard sections: show one part at a time, keep deep links (#tickets) and
 //    scroll to the ticket thread on phones.
 // 3. When sign-in is not set up, hide the empty dashboard section menu.
+// 4. Member count for Owner and Admin: read the count that the account script
+//    writes and show it in the Members title and the Members menu item.
 (function () {
   "use strict";
 
@@ -122,7 +124,40 @@
     new MutationObserver(sync).observe(notice, { attributes: true, attributeFilter: ["class"] });
   }
 
+  /* ---------- Member count for Owner and Admin ---------- */
+  function initMemberCount() {
+    var source = document.getElementById("membersCount");
+    var roleBadge = document.getElementById("roleBadge");
+    var label = document.getElementById("membersCountBadge");
+    var nav = document.getElementById("membersNavCount");
+    if (!source || !roleBadge || (!label && !nav)) return;
+
+    function sync() {
+      var role = (roleBadge.textContent || "").trim().toLowerCase();
+      var canSee = role === "owner" || role === "admin";
+      var match = /^\s*(\d+)/.exec(source.textContent || "");
+      var total = match ? parseInt(match[1], 10) : -1;
+      var show = canSee && total >= 0;
+      if (label) {
+        label.textContent = show ? total + (total === 1 ? " member" : " members") : "";
+        label.classList.toggle("hidden", !show);
+      }
+      if (nav) {
+        nav.textContent = show ? String(total) : "";
+        nav.classList.toggle("hidden", !show);
+      }
+    }
+
+    if (window.MutationObserver) {
+      var watcher = new MutationObserver(sync);
+      watcher.observe(source, { childList: true, characterData: true, subtree: true });
+      watcher.observe(roleBadge, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    }
+    sync();
+  }
+
   initMenu();
   initSections();
   initConfigNotice();
+  initMemberCount();
 })();

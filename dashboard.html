@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261222m">
+  <link rel="stylesheet" href="css/style.css?v=20261223a">
 </head>
 <body>
   <header class="site-header">
@@ -70,6 +70,7 @@
             <button class="side-link" type="button" data-section="members">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               Members
+              <span class="side-count hidden" id="membersNavCount"></span>
             </button>
             <button class="side-link" type="button" data-section="profile">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -323,7 +324,10 @@
           <section class="dash-sec is-off" id="membersPanel" data-sec="members" aria-label="Members">
             <div class="sec-head">
               <div>
-                <h2 class="sec-title">Members</h2>
+                <div class="sec-title-row">
+                  <h2 class="sec-title">Members</h2>
+                  <span class="count-badge hidden" id="membersCountBadge"></span>
+                </div>
                 <p class="sec-sub">Find members by name, pass or email, and open their profiles. Owner and Admin change roles here.</p>
               </div>
             </div>
@@ -446,7 +450,7 @@
   </footer>
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
-  <script src="js/ui.js?v=20261222a"></script>
+  <script src="js/ui.js?v=20261223a"></script>
   <script type="module" src="js/dashboard.js?v=20261222o"></script>
 </body>
 </html>
