@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261224b">
+  <link rel="stylesheet" href="css/style.css?v=20261224c">
 </head>
 <body>
   <header class="site-header">
@@ -58,6 +58,10 @@
             <button class="side-link is-active" type="button" data-section="overview" aria-current="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
               Overview
+            </button>
+            <button class="side-link" type="button" data-section="streak">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c.7 3.4 2.8 5 4.4 7A7.6 7.6 0 0 1 18 14a6 6 0 0 1-12 0c0-1.8.7-3.1 1.8-4.3.3 1.2.9 2 1.8 2.5C9.7 8.8 10.5 5.2 12 2z"/></svg>
+              Streak
             </button>
             <button class="side-link" type="button" data-section="tickets">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6z"/><path d="M13 5v2M13 11v2M13 17v2"/></svg>
@@ -175,6 +179,32 @@
                   </button>
                 </div>
               </div>
+            </div>
+          </section>
+
+          <!-- Streak: daily login streak mini game -->
+          <section class="dash-sec is-off" data-sec="streak" aria-label="Daily streak">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Daily Streak</h2>
+                <p class="sec-sub">Save your streak once a day. Save on two days in a row to grow it. The Leaderboard has a Streak tab.</p>
+              </div>
+            </div>
+            <div class="panel rise streak-panel" id="streakPanel">
+              <div class="streak-fire" id="streakFire" aria-hidden="true"></div>
+              <div class="streak-stats">
+                <div class="streak-stat">
+                  <span class="streak-stat-label">Current streak</span>
+                  <span class="streak-stat-value"><span id="streakCount">0</span><span class="streak-unit">days</span></span>
+                </div>
+                <div class="streak-stat">
+                  <span class="streak-stat-label">Best streak</span>
+                  <span class="streak-stat-value"><span id="streakBest">0</span><span class="streak-unit">days</span></span>
+                </div>
+              </div>
+              <p class="streak-status" id="streakStatus">Save your streak for today.</p>
+              <p class="form-msg" id="streakMsg" role="alert"></p>
+              <button class="btn btn-primary streak-btn" id="streakBtn" type="button">Save today's streak</button>
             </div>
           </section>
 
@@ -355,19 +385,24 @@
             </div>
           </section>
 
-          <!-- Leaderboard: every member sees the worth ranking. Only the Owner sets the worth. -->
+          <!-- Leaderboard: one section with two tabs (Worth and Streak) -->
           <section class="dash-sec is-off" data-sec="leaderboard" aria-label="Leaderboard">
             <div class="sec-head">
               <div>
                 <h2 class="sec-title">Leaderboard</h2>
-                <p class="sec-sub">Members by worth, highest first. The Owner sets the worth in a member profile.</p>
+                <p class="sec-sub">Pick a tab: Worth shows who is priced the most. Streak shows who saved the longest login streak.</p>
               </div>
               <button class="btn btn-ghost btn-sm" id="leaderboardRefresh" type="button">Refresh</button>
             </div>
+            <div class="lb-tabs" role="tablist" aria-label="Leaderboard type">
+              <button class="lb-tab active" id="lbTabWorth" type="button" role="tab" aria-selected="true" aria-controls="leaderboardList">Worth</button>
+              <button class="lb-tab" id="lbTabStreak" type="button" role="tab" aria-selected="false" aria-controls="leaderboardStreakList">Streak</button>
+            </div>
             <div class="panel rise">
-              <div class="leaderboard-list" id="leaderboardList">
+              <div class="leaderboard-list" id="leaderboardList" role="tabpanel" aria-labelledby="lbTabWorth">
                 <p class="empty">Loading...</p>
               </div>
+              <div class="leaderboard-list hidden" id="leaderboardStreakList" role="tabpanel" aria-labelledby="lbTabStreak"></div>
             </div>
           </section>
 
@@ -475,6 +510,6 @@
 
   <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
   <script src="js/ui.js?v=20261223a"></script>
-  <script type="module" src="js/dashboard.js?v=20261224b"></script>
+  <script type="module" src="js/dashboard.js?v=20261224c"></script>
 </body>
 </html>

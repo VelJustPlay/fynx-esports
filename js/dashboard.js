@@ -43,7 +43,7 @@ let threadUnsub = null;
 let ticketsUnsub = null;
 let broadcastUnsub = null;
 let broadcastData = null;
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0 };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, streak: 0, bestStreak: 0, lastStreakDay: "" };
 let eventsUnsub = null;
 let eventsData = [];
 const eventSignups = {};
@@ -93,6 +93,38 @@ function fillWorthNode(node, value) {
   coin.height = 18;
   node.appendChild(coin);
   node.appendChild(document.createTextNode(formatWorth(value)));
+}
+
+/* ---------- Daily login streak ---------- */
+// A streak is a whole number from 0 to 100000. A missing or bad value reads as 0.
+function normalizeStreak(value) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, 100000);
+}
+
+// Local date key, for example "2026-12-23". The streak is saved once for each day key.
+function localDayKey(date) {
+  const d = date || new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function yesterdayDayKey() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return localDayKey(d);
+}
+
+// The current streak counts only when the last save was today or yesterday.
+function effectiveStreak(u) {
+  const n = normalizeStreak(u && u.streak);
+  if (!n) return 0;
+  const day = typeof (u && u.lastStreakDay) === "string" ? u.lastStreakDay : "";
+  if (day === localDayKey(new Date()) || day === yesterdayDayKey()) return n;
+  return 0;
 }
 
 /* ---------- Helpers ---------- */
@@ -225,7 +257,10 @@ if (!isConfigured) {
         twitch: "",
         youtube: "",
         x: "",
-        worth: 0
+        worth: 0,
+        streak: 0,
+        bestStreak: 0,
+        lastStreakDay: ""
       };
       showMsg($("profileMsg"), "Could not load your profile. Please try again later.", "error");
     }
@@ -237,6 +272,7 @@ if (!isConfigured) {
     renderHeader();
     renderPass();
     renderProfile();
+    renderStreak();
     watchOwnProfile();
 
     // Remember the last login for the Owner's account list.
@@ -374,7 +410,10 @@ async function loadProfile() {
     twitch: data.twitch || "",
     youtube: data.youtube || "",
     x: data.x || "",
-    worth: normalizeWorth(data.worth)
+    worth: normalizeWorth(data.worth),
+    streak: normalizeStreak(data.streak),
+    bestStreak: normalizeStreak(data.bestStreak),
+    lastStreakDay: typeof data.lastStreakDay === "string" ? data.lastStreakDay : ""
   };
 
   // The private email sync runs after the pass is saved. Errors are only logged.
@@ -433,13 +472,34 @@ function watchOwnProfile() {
   if (!currentUser) return;
   onSnapshot(doc(db, "users", currentUser.uid), (snap) => {
     if (!snap.exists()) return;
-    const next = normalizeWorth(snap.data().worth);
-    if (next === profile.worth) return;
-    profile.worth = next;
-    renderPass();
+    const data = snap.data();
+    let changed = false;
+
+    const nextWorth = normalizeWorth(data.worth);
+    if (nextWorth !== profile.worth) {
+      profile.worth = nextWorth;
+      renderPass();
+      changed = true;
+    }
+
+    const nextStreak = normalizeStreak(data.streak);
+    const nextBest = normalizeStreak(data.bestStreak);
+    const nextDay = typeof data.lastStreakDay === "string" ? data.lastStreakDay : "";
+    if (nextStreak !== profile.streak || nextBest !== profile.bestStreak || nextDay !== profile.lastStreakDay) {
+      profile.streak = nextStreak;
+      profile.bestStreak = nextBest;
+      profile.lastStreakDay = nextDay;
+      renderStreak();
+      changed = true;
+    }
+
+    if (!changed) return;
     const cached = membersCache.find((m) => m.id === currentUser.uid);
     if (cached) {
-      cached.worth = next;
+      cached.worth = profile.worth;
+      cached.streak = profile.streak;
+      cached.bestStreak = profile.bestStreak;
+      cached.lastStreakDay = profile.lastStreakDay;
       renderLeaderboard();
     }
   }, (err) => console.error("Profile watch failed:", err));
@@ -735,56 +795,208 @@ function renderMembers() {
   }
 }
 
-/* ---------- Leaderboard: members by worth, highest first ---------- */
-// Every active member sees the list. Only the Owner can change a worth.
+/* ---------- Daily streak: save, display and fire animation ---------- */
+const FLAME_SVG = '<svg class="flame-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.6 3.3 2.6 5 4.2 6.9A7.2 7.2 0 0 1 18 14a6 6 0 0 1-12 0c0-1.7.6-3 1.7-4.2.3 1.2.9 2 1.8 2.5C9.8 8.6 10.6 5 12 2z"/><path fill="#fde68a" d="M12 11.2c.8 1.2 2.2 2 2.2 3.7a2.2 2.2 0 0 1-4.4 0c0-1 .5-1.6 1-2.2.3.5.6.8 1 .9-.1-.8-.1-1.6.2-2.4z"/></svg>';
+
+function renderStreak() {
+  if (!$("streakCount")) return;
+  const today = localDayKey(new Date());
+  const cur = effectiveStreak(profile);
+  const best = Math.max(cur, normalizeStreak(profile.bestStreak));
+  $("streakCount").textContent = String(cur);
+  $("streakBest").textContent = String(best);
+
+  const btn = $("streakBtn");
+  const status = $("streakStatus");
+  if (profile.lastStreakDay === today) {
+    status.textContent = "You saved today. Come back tomorrow to grow the streak.";
+    btn.disabled = true;
+    btn.textContent = "Saved today";
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "Save today's streak";
+  if (profile.lastStreakDay === yesterdayDayKey()) {
+    status.textContent = "Save today to keep your streak going.";
+  } else if (cur > 0) {
+    status.textContent = "Your last save was more than a day ago. Save today to start again at 1.";
+  } else {
+    status.textContent = "Save your streak for today.";
+  }
+}
+
+// A short burst of flame shapes that rise from the bottom of the streak panel.
+function playFireBurst() {
+  const wrap = $("streakFire");
+  const panel = $("streakPanel");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  if (reduce) {
+    // No moving flames for members who ask for less motion.
+    toast("Streak saved. Nice fire!");
+    return;
+  }
+
+  const count = 30;
+  for (let i = 0; i < count; i++) {
+    const flame = document.createElement("span");
+    flame.className = "flame";
+    const size = 12 + Math.random() * 24;
+    flame.style.left = (4 + Math.random() * 92) + "%";
+    flame.style.setProperty("--size", size.toFixed(1) + "px");
+    flame.style.setProperty("--dx", ((Math.random() - 0.5) * 60).toFixed(0) + "px");
+    flame.style.setProperty("--rise", (130 + Math.random() * 120).toFixed(0) + "px");
+    flame.style.setProperty("--rot", ((Math.random() - 0.5) * 50).toFixed(0) + "deg");
+    flame.style.animationDelay = (Math.random() * 0.35).toFixed(2) + "s";
+    flame.style.animationDuration = (0.85 + Math.random() * 0.45).toFixed(2) + "s";
+    wrap.appendChild(flame);
+  }
+  if (panel) {
+    panel.classList.remove("burning");
+    // Restart the glow animation even when the member saves again quickly.
+    void panel.offsetWidth;
+    panel.classList.add("burning");
+    setTimeout(() => panel.classList.remove("burning"), 1300);
+  }
+  setTimeout(() => { wrap.innerHTML = ""; }, 1700);
+}
+
+(function initStreak() {
+  const btn = $("streakBtn");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    if (!currentUser) return;
+    const msg = $("streakMsg");
+    const today = localDayKey(new Date());
+    if (profile.lastStreakDay === today) {
+      showMsg(msg, "You already saved today. Come back tomorrow.", "info");
+      return;
+    }
+
+    const keepsGoing = profile.lastStreakDay === yesterdayDayKey();
+    const next = keepsGoing ? normalizeStreak(profile.streak) + 1 : 1;
+    const best = Math.max(normalizeStreak(profile.bestStreak), next);
+    btn.disabled = true;
+    try {
+      await updateDoc(doc(db, "users", currentUser.uid), {
+        streak: next,
+        bestStreak: best,
+        lastStreakDay: today
+      });
+      profile.streak = next;
+      profile.bestStreak = best;
+      profile.lastStreakDay = today;
+      const cached = membersCache.find((m) => m.id === currentUser.uid);
+      if (cached) {
+        cached.streak = next;
+        cached.bestStreak = best;
+        cached.lastStreakDay = today;
+      }
+      showMsg(msg, next > 1 ? `Streak saved. ${next} days in a row!` : "Streak saved. Day 1!", "ok");
+      renderStreak();
+      renderLeaderboard();
+      playFireBurst();
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not save the streak. Try again.", "error");
+      renderStreak();
+    }
+  });
+})();
+
+/* ---------- Leaderboard: one section, two tabs (Worth and Streak) ---------- */
+// Every active member sees the lists. Only the Owner can change a worth.
+function lbRow(u, rank, activeValue, rightNode, topTag) {
+  const role = ROLE_INFO[u.role] ? u.role : "member";
+  const row = el("button", "lb-row" + (u.id === currentUser.uid ? " self" : ""));
+  row.type = "button";
+  row.title = "Open profile";
+  if (rank <= 3 && activeValue > 0) row.classList.add("lb-top-" + rank);
+
+  row.appendChild(el("span", "lb-rank", String(rank)));
+  const avatar = el("div", "avatar");
+  renderAvatar(avatar, u.avatar || "", u.displayName || "?");
+  row.appendChild(avatar);
+
+  const info = el("span", "lb-info");
+  info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
+  info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
+  row.appendChild(info);
+
+  if (topTag) rightNode.appendChild(el("span", "lb-streak-tag", topTag));
+  row.appendChild(rightNode);
+  row.addEventListener("click", () => openProfileModal(u));
+  return row;
+}
+
 function renderLeaderboard(failed) {
-  const list = $("leaderboardList");
-  if (!list) return;
-  list.innerHTML = "";
+  const worthList = $("leaderboardList");
+  const streakList = $("leaderboardStreakList");
+  if (!worthList || !streakList) return;
+  worthList.innerHTML = "";
+  streakList.innerHTML = "";
+
   if (failed) {
-    list.appendChild(el("p", "empty", "Could not load the leaderboard. Please try again later."));
+    worthList.appendChild(el("p", "empty", "Could not load the leaderboard. Please try again later."));
+    streakList.appendChild(el("p", "empty", "Could not load the leaderboard. Please try again later."));
     return;
   }
   if (!membersCache.length) {
-    list.appendChild(el("p", "empty", "No members yet."));
+    worthList.appendChild(el("p", "empty", "No members yet."));
+    streakList.appendChild(el("p", "empty", "No members yet."));
     return;
   }
 
-  const sorted = membersCache.slice().sort((a, b) => {
+  const byName = (a, b) => String(a.displayName || "").localeCompare(String(b.displayName || ""), undefined, { sensitivity: "base" });
+
+  // Worth tab: highest worth first.
+  const worthSorted = membersCache.slice().sort((a, b) => {
     const d = normalizeWorth(b.worth) - normalizeWorth(a.worth);
-    if (d) return d;
-    return String(a.displayName || "").localeCompare(String(b.displayName || ""), undefined, { sensitivity: "base" });
+    return d || byName(a, b);
   });
-
-  sorted.forEach((u, i) => {
-    const rank = i + 1;
+  worthSorted.forEach((u, i) => {
     const worth = normalizeWorth(u.worth);
-    const role = ROLE_INFO[u.role] ? u.role : "member";
-    const row = el("button", "lb-row" + (u.id === currentUser.uid ? " self" : ""));
-    row.type = "button";
-    row.title = "Open profile";
-    if (rank <= 3 && worth > 0) row.classList.add("lb-top-" + rank);
-
-    row.appendChild(el("span", "lb-rank", String(rank)));
-    const avatar = el("div", "avatar");
-    renderAvatar(avatar, u.avatar || "", u.displayName || "?");
-    row.appendChild(avatar);
-
-    const info = el("span", "lb-info");
-    info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
-    info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
-    row.appendChild(info);
-
     const val = el("span", "lb-worth");
     const num = el("span", "lb-worth-num");
     fillWorthNode(num, worth);
     val.appendChild(num);
-    if (rank === 1 && worth > 0) val.appendChild(el("span", "lb-worth-tag", "Top worth"));
-    row.appendChild(val);
-
-    row.addEventListener("click", () => openProfileModal(u));
-    list.appendChild(row);
+    worthList.appendChild(lbRow(u, i + 1, worth, val, i === 0 && worth > 0 ? "Top worth" : ""));
   });
+
+  // Streak tab: longest current streak first, then the best streak.
+  const streakSorted = membersCache.slice().sort((a, b) => {
+    const d = effectiveStreak(b) - effectiveStreak(a);
+    if (d) return d;
+    const db = normalizeStreak(b.bestStreak) - normalizeStreak(a.bestStreak);
+    return db || byName(a, b);
+  });
+  streakSorted.forEach((u, i) => {
+    const streak = effectiveStreak(u);
+    const val = el("span", "lb-streak");
+    const num = el("span", "lb-streak-num");
+    const icon = document.createElement("span");
+    icon.innerHTML = FLAME_SVG;
+    num.appendChild(icon.firstChild);
+    num.appendChild(document.createTextNode(streak + (streak === 1 ? " day" : " days")));
+    val.appendChild(num);
+    streakList.appendChild(lbRow(u, i + 1, streak, val, i === 0 && streak > 0 ? "Top streak" : ""));
+  });
+}
+
+function setLbTab(name) {
+  const worthOn = name !== "streak";
+  const tabW = $("lbTabWorth");
+  const tabS = $("lbTabStreak");
+  const listW = $("leaderboardList");
+  const listS = $("leaderboardStreakList");
+  if (!tabW || !tabS || !listW || !listS) return;
+  tabW.classList.toggle("active", worthOn);
+  tabS.classList.toggle("active", !worthOn);
+  tabW.setAttribute("aria-selected", String(worthOn));
+  tabS.setAttribute("aria-selected", String(!worthOn));
+  listW.classList.toggle("hidden", !worthOn);
+  listS.classList.toggle("hidden", worthOn);
 }
 
 (function initLeaderboard() {
@@ -796,7 +1008,11 @@ function renderLeaderboard(failed) {
       btn.disabled = false;
     });
   }
-  // Load fresh worth values when a member opens the Leaderboard section.
+  const tabW = $("lbTabWorth");
+  const tabS = $("lbTabStreak");
+  if (tabW) tabW.addEventListener("click", () => setLbTab("worth"));
+  if (tabS) tabS.addEventListener("click", () => setLbTab("streak"));
+  // Load fresh values when a member opens the Leaderboard section.
   document.querySelectorAll('.side-link[data-section="leaderboard"]').forEach((b) => {
     b.addEventListener("click", () => { loadMembers(); });
   });

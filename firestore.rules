@@ -157,6 +157,22 @@ service cloud.firestore {
         && request.resource.data.worth >= 0
         && request.resource.data.worth <= 1000000000;
 
+      // 5) Own login streak: a member saves the streak once per local day.
+      //    lastStreakDay is a text key like "2026-12-23". The new key must be
+      //    different from the saved key. The streak is a whole number from 1 to 100000.
+      allow update: if activeUser()
+        && isSelf()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['streak', 'bestStreak', 'lastStreakDay'])
+        && request.resource.data.streak is int
+        && request.resource.data.streak >= 1
+        && request.resource.data.streak <= 100000
+        && request.resource.data.bestStreak is int
+        && request.resource.data.bestStreak >= request.resource.data.streak
+        && request.resource.data.bestStreak <= 100000
+        && request.resource.data.lastStreakDay is string
+        && request.resource.data.lastStreakDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.lastStreakDay != resource.data.get('lastStreakDay', '');
+
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).
       allow delete: if activeUser() && (isSelf() || isOwner());
