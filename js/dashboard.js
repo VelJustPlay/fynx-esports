@@ -86,7 +86,7 @@ function formatWorth(value) {
 function fillWorthNode(node, value) {
   node.textContent = "";
   const coin = document.createElement("img");
-  coin.src = "assets/coin.svg";
+  coin.src = "assets/coin.svg?v=20261224d";
   coin.alt = "";
   coin.className = "coin-icon";
   coin.width = 18;
