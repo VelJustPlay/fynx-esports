@@ -9,7 +9,7 @@
   "use strict";
 
   // The site version of the files on this page. Do not edit it by hand.
-  var PAGE_VERSION = "2.0.1";
+  var PAGE_VERSION = "2.0.2";
 
   var BTN_ID = "fynxSiteUpdateBtn";
   var CHECK_EVERY_MS = 3 * 60 * 1000;
