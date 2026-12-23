@@ -753,6 +753,31 @@ label.btn { cursor: pointer; }
   word-break: break-all;
 }
 .hex-prefix { font-size: 0.62em; opacity: 0.65; margin-right: 2px; letter-spacing: 0; }
+.pass-worth {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.pass-worth-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pass-worth-value {
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .pass-foot {
   display: flex;
   justify-content: space-between;
@@ -1122,6 +1147,24 @@ button.event-person:hover { border-color: var(--accent); }
 .profile-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 14px; }
 .profile-facts dt { color: var(--muted); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; padding-top: 2px; }
 .profile-facts dd { margin: 0; font-size: 0.92rem; overflow-wrap: anywhere; }
+.worth-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.worth-title {
+  margin: 0 0 8px;
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.worth-form .field { margin-bottom: 10px; }
+.worth-form .form-msg { margin: 6px 0 0; }
 .profile-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .profile-link {
   display: inline-flex;

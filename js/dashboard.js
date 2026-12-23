@@ -43,7 +43,7 @@ let threadUnsub = null;
 let ticketsUnsub = null;
 let broadcastUnsub = null;
 let broadcastData = null;
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "" };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0 };
 let eventsUnsub = null;
 let eventsData = [];
 const eventSignups = {};
@@ -66,6 +66,20 @@ const ROLE_CLASSES = ["role-owner", "role-admin", "role-moderator", "role-vip-pl
 
 function roleInfo(role) {
   return ROLE_INFO[role] || ROLE_INFO.member;
+}
+
+/* ---------- Worth (the Owner sets it, every member can see it) ---------- */
+const WORTH_MAX = 1000000000;
+
+// Worth is a whole number from 0 to WORTH_MAX. A missing or bad value reads as 0.
+function normalizeWorth(value) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, WORTH_MAX);
+}
+
+function formatWorth(value) {
+  return normalizeWorth(value).toLocaleString("en-US");
 }
 
 /* ---------- Helpers ---------- */
@@ -197,7 +211,8 @@ if (!isConfigured) {
         gameId: "",
         twitch: "",
         youtube: "",
-        x: ""
+        x: "",
+        worth: 0
       };
       showMsg($("profileMsg"), "Could not load your profile. Please try again later.", "error");
     }
@@ -209,6 +224,7 @@ if (!isConfigured) {
     renderHeader();
     renderPass();
     renderProfile();
+    watchOwnProfile();
 
     // Remember the last login for the Owner's account list.
     try {
@@ -344,7 +360,8 @@ async function loadProfile() {
     gameId: data.gameId || "",
     twitch: data.twitch || "",
     youtube: data.youtube || "",
-    x: data.x || ""
+    x: data.x || "",
+    worth: normalizeWorth(data.worth)
   };
 
   // The private email sync runs after the pass is saved. Errors are only logged.
@@ -389,11 +406,25 @@ function renderPass() {
   card.classList.add(info.cls);
   $("passLabel").textContent = info.label;
   $("passHex").textContent = profile.memberNo || "--------";
+  $("passWorth").textContent = formatWorth(profile.worth);
   $("passName").textContent = String(profile.displayName || "MEMBER").toUpperCase();
   const ms = tsMillis(profile.createdAt);
   $("passSince").textContent = ms
     ? "Member since " + new Date(ms).toLocaleDateString([], { month: "short", year: "numeric" })
     : "";
+}
+
+// Keep the pass worth up to date while the page is open.
+// The Owner can change a member worth at any time.
+function watchOwnProfile() {
+  if (!currentUser) return;
+  onSnapshot(doc(db, "users", currentUser.uid), (snap) => {
+    if (!snap.exists()) return;
+    const next = normalizeWorth(snap.data().worth);
+    if (next === profile.worth) return;
+    profile.worth = next;
+    renderPass();
+  }, (err) => console.error("Profile watch failed:", err));
 }
 
 function renderProfile() {
@@ -1565,13 +1596,16 @@ function openProfileModal(u) {
     rows.push(["Email", email || "—"]);
   }
   rows.push(["Pass", "0x" + (u.memberNo || "--------")]);
+  rows.push(["Worth", formatWorth(u.worth)]);
   const joined = tsMillis(u.createdAt);
   if (joined) rows.push(["Joined", new Date(joined).toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" })]);
   if (u.gameId) rows.push(["Game ID", u.gameId]);
   const facts = el("dl", "profile-facts");
   for (const [label, value] of rows) {
     facts.appendChild(el("dt", "", label));
-    facts.appendChild(el("dd", "", value));
+    const dd = el("dd", "", value);
+    if (label === "Worth") dd.setAttribute("data-worth", "");
+    facts.appendChild(dd);
   }
   card.appendChild(facts);
 
@@ -1590,6 +1624,65 @@ function openProfileModal(u) {
     links.appendChild(a);
   }
   if (links.childNodes.length) card.appendChild(links);
+
+  // Only the Owner can set the worth. Everyone else can only read it.
+  if (profile.role === "owner") {
+    const box = el("div", "worth-box");
+    box.appendChild(el("p", "worth-title", "Set worth"));
+    const form = el("form", "worth-form");
+    form.noValidate = true;
+    const field = el("div", "field");
+    const label = el("label", "", "Worth for " + (u.displayName || "this member"));
+    label.htmlFor = "worthInput";
+    field.appendChild(label);
+    const input = document.createElement("input");
+    input.id = "worthInput";
+    input.type = "number";
+    input.min = "0";
+    input.max = String(WORTH_MAX);
+    input.step = "1";
+    input.inputMode = "numeric";
+    input.autocomplete = "off";
+    input.value = String(normalizeWorth(u.worth));
+    field.appendChild(input);
+    form.appendChild(field);
+    const msg = el("p", "form-msg");
+    msg.setAttribute("role", "alert");
+    form.appendChild(msg);
+    const save = el("button", "btn btn-primary btn-sm", "Save worth");
+    save.type = "submit";
+    form.appendChild(save);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = input.value.trim();
+      if (!/^\d+$/.test(raw) || Number(raw) > WORTH_MAX) {
+        showMsg(msg, "Enter a whole number from 0 to 1,000,000,000.", "error");
+        return;
+      }
+      const next = Number(raw);
+      save.disabled = true;
+      try {
+        await updateDoc(doc(db, "users", u.id), { worth: next });
+        u.worth = next;
+        const cached = membersCache.find((m) => m.id === u.id);
+        if (cached) cached.worth = next;
+        const dd = card.querySelector("[data-worth]");
+        if (dd) dd.textContent = formatWorth(next);
+        showMsg(msg, "Worth saved.", "ok");
+        toast("Worth updated for " + (u.displayName || "member") + ".");
+        if (u.id === currentUser.uid) {
+          profile.worth = next;
+          renderPass();
+        }
+      } catch (err) {
+        console.error(err);
+        showMsg(msg, "Could not save the worth.", "error");
+      }
+      save.disabled = false;
+    });
+    box.appendChild(form);
+    card.appendChild(box);
+  }
 
   $("profileModal").classList.remove("hidden");
   document.body.style.overflow = "hidden";

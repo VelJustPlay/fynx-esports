@@ -148,6 +148,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
         && !('email' in request.resource.data);
 
+      // 4) The Owner sets the worth of any member. Other roles can only read it.
+      //    The self-edit rule and the role rule do not allow the worth field.
+      allow update: if activeUser()
+        && isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['worth'])
+        && request.resource.data.worth is int
+        && request.resource.data.worth >= 0
+        && request.resource.data.worth <= 1000000000;
+
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).
       allow delete: if activeUser() && (isSelf() || isOwner());
