@@ -8,7 +8,7 @@
 
   // The version of the files on this page.
   // The site version workflow changes this number on every new deploy. Do not edit it by hand.
-  var PAGE_VERSION = "2.0.1";
+  var PAGE_VERSION = "2.0.2";
 
   var BIG_KEY = "fynxBigUpdateSeen"; // stores the big version number the member downloaded, for example "2"
   var SITE_KEY = "fynxSiteVersionSeen"; // stores the last site version the member already loaded
