@@ -771,6 +771,9 @@ label.btn { cursor: pointer; }
   color: var(--muted);
 }
 .pass-worth-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-family: "Rajdhani", "Inter", system-ui, sans-serif;
   font-weight: 700;
   font-size: 1.05rem;
@@ -778,6 +781,19 @@ label.btn { cursor: pointer; }
   color: var(--text);
   overflow-wrap: anywhere;
 }
+
+/* FYNX Coin icon, shown with every worth value */
+.coin-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+.pass-worth-value .coin-icon { width: 22px; height: 22px; }
+.lb-worth-num .coin-icon { width: 18px; height: 18px; }
+.worth-dd .coin-icon { width: 18px; height: 18px; }
+.worth-dd { display: inline-flex; align-items: center; gap: 6px; }
 .pass-foot {
   display: flex;
   justify-content: space-between;
@@ -1075,6 +1091,9 @@ button.event-person:hover { border-color: var(--accent); }
 .lb-info .badge { font-size: 0.62rem; }
 .lb-worth { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 .lb-worth-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: "Rajdhani", "Inter", system-ui, sans-serif;
   font-weight: 700;
   font-size: 1.05rem;

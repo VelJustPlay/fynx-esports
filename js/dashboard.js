@@ -82,6 +82,19 @@ function formatWorth(value) {
   return normalizeWorth(value).toLocaleString("en-US");
 }
 
+// Fill a node with the FYNX Coin and a worth value, for example [coin] 1,250.
+function fillWorthNode(node, value) {
+  node.textContent = "";
+  const coin = document.createElement("img");
+  coin.src = "assets/coin.svg";
+  coin.alt = "";
+  coin.className = "coin-icon";
+  coin.width = 18;
+  coin.height = 18;
+  node.appendChild(coin);
+  node.appendChild(document.createTextNode(formatWorth(value)));
+}
+
 /* ---------- Helpers ---------- */
 function tsMillis(v) {
   if (!v) return 0;
@@ -763,7 +776,9 @@ function renderLeaderboard(failed) {
     row.appendChild(info);
 
     const val = el("span", "lb-worth");
-    val.appendChild(el("span", "lb-worth-num", formatWorth(worth)));
+    const num = el("span", "lb-worth-num");
+    fillWorthNode(num, worth);
+    val.appendChild(num);
     if (rank === 1 && worth > 0) val.appendChild(el("span", "lb-worth-tag", "Top worth"));
     row.appendChild(val);
 
@@ -1676,7 +1691,11 @@ function openProfileModal(u) {
   for (const [label, value] of rows) {
     facts.appendChild(el("dt", "", label));
     const dd = el("dd", "", value);
-    if (label === "Worth") dd.setAttribute("data-worth", "");
+    if (label === "Worth") {
+      dd.setAttribute("data-worth", "");
+      dd.classList.add("worth-dd");
+      fillWorthNode(dd, u.worth);
+    }
     facts.appendChild(dd);
   }
   card.appendChild(facts);
@@ -1740,7 +1759,7 @@ function openProfileModal(u) {
         if (cached) cached.worth = next;
         renderLeaderboard();
         const dd = card.querySelector("[data-worth]");
-        if (dd) dd.textContent = formatWorth(next);
+        if (dd) fillWorthNode(dd, next);
         showMsg(msg, "Worth saved.", "ok");
         toast("Worth updated for " + (u.displayName || "member") + ".");
         if (u.id === currentUser.uid) {
