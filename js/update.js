@@ -1,8 +1,8 @@
-// FYNX site update check. Runs on every page.
+// FYNX site update popup. Runs on every page.
 // It reads version.json from the site.
 // Big update (version.json has "major": true): a popup with the download link.
 // The popup has no close button. It goes away only after the member clicks the download link.
-// Small update (newer version in version.json): a small "Update available" button at the bottom left.
+// The website has no small update button.
 (function () {
   "use strict";
 
@@ -11,7 +11,6 @@
   var PAGE_VERSION = "2.0.2";
 
   var BIG_KEY = "fynxBigUpdateSeen"; // stores the big version number the member downloaded, for example "2"
-  var SITE_KEY = "fynxSiteVersionSeen"; // stores the last site version the member already loaded
 
   function read(key) {
     try { return window.localStorage.getItem(key) || ""; } catch (err) { return ""; }
@@ -19,21 +18,8 @@
   function write(key, value) {
     try { window.localStorage.setItem(key, value); } catch (err) {}
   }
-  function parts(v) {
-    return String(v || "0").split(".").map(function (n) { return parseInt(n, 10) || 0; });
-  }
-  function isNewer(server, page) {
-    var a = parts(server), b = parts(page);
-    var len = Math.max(a.length, b.length);
-    for (var i = 0; i < len; i++) {
-      var x = a[i] || 0, y = b[i] || 0;
-      if (x > y) return true;
-      if (x < y) return false;
-    }
-    return false;
-  }
   function majorOf(v) {
-    return String(parts(v)[0]);
+    return String(parseInt(String(v || "0").split(".")[0], 10) || 0);
   }
   function addStyle(css) {
     if (document.getElementById("fynxUpdateStyle")) return;
@@ -51,10 +37,7 @@
     ".fynx-upd-card p{margin:0 0 16px;font-size:.94rem;line-height:1.5;color:#b9b2d4}" +
     ".fynx-upd-link{display:block;width:100%;box-sizing:border-box;padding:13px 18px;border-radius:12px;background:#8b5cf6;color:#fff;font-weight:700;font-size:1rem;text-decoration:none;font-family:Rajdhani,Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}" +
     ".fynx-upd-link:hover{background:#7c3aed}" +
-    ".fynx-upd-notes{display:inline-block;margin-top:12px;font-size:.82rem;color:#a5b4fc}" +
-    ".fynx-upd-mini{position:fixed;left:14px;bottom:14px;z-index:9990;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid rgba(139,92,246,.6);background:#1d1730;color:#ece8f8;font-family:Rajdhani,Inter,system-ui,sans-serif;font-weight:700;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5)}" +
-    ".fynx-upd-mini:hover{border-color:#8b5cf6;background:#241c3d}" +
-    ".fynx-upd-mini svg{width:15px;height:15px;flex:none}";
+    ".fynx-upd-notes{display:inline-block;margin-top:12px;font-size:.82rem;color:#a5b4fc}";
 
   function showBig(data) {
     if (document.getElementById("fynxUpdatePopup")) return;
@@ -93,7 +76,6 @@
     a.addEventListener("click", function () {
       // The popup closes only after the member clicks the download link.
       write(BIG_KEY, majorOf(data.version));
-      write(SITE_KEY, String(data.version || ""));
       setTimeout(function () {
         if (back.parentNode) back.parentNode.removeChild(back);
         document.body.style.overflow = "";
@@ -117,24 +99,6 @@
     document.body.style.overflow = "hidden";
   }
 
-  function showMini(version) {
-    if (document.getElementById("fynxMiniUpdate")) return;
-    addStyle(CSS);
-
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "fynx-upd-mini";
-    btn.id = "fynxMiniUpdate";
-    btn.title = "A newer version of the site is ready. Click to load it.";
-    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg>';
-    btn.appendChild(document.createTextNode("Update available"));
-    btn.addEventListener("click", function () {
-      write(SITE_KEY, version);
-      window.location.reload();
-    });
-    document.body.appendChild(btn);
-  }
-
   function check() {
     if (!window.fetch) return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" })
@@ -142,13 +106,7 @@
       .then(function (data) {
         if (!data || !data.version) return;
         var server = String(data.version);
-        if (data.major && read(BIG_KEY) !== majorOf(server)) {
-          showBig(data);
-          return;
-        }
-        if (isNewer(server, PAGE_VERSION) && isNewer(server, read(SITE_KEY))) {
-          showMini(server);
-        }
+        if (data.major && read(BIG_KEY) !== majorOf(server)) showBig(data);
       })
       .catch(function () {
         // No version file (for example a local copy). Nothing to show.
