@@ -53,10 +53,7 @@ The FYNX logo is in `assets/logo.png` (wide, transparent background). `assets/fa
 5. Open **Build > Firestore Database**, click **Create database**, and pick a location.
 6. Open the **Rules** tab, paste all of `firestore.rules`, and click **Publish**.
 
-- **Site updates:** every page loads `js/update.js`. It reads `version.json` from the site. The website has **no** small update button.
-  - **Big update popup:** when `version.json` has `"major": true`, a popup shows on every page with the title, the text and the download button from `version.json`. The popup has no close button and ignores Escape and clicks on the dark background. It closes only after the member clicks the download link. The browser then remembers that this member saw the big version, so the popup does not show again for that member.
-  - **Automatic version bump:** the GitHub Actions workflow `site-version.yml` adds 1 to the last number of `version.json` (and to `PAGE_VERSION` in `js/update.js`) on every push that changes the site files. The workflow commit message has `[skip ci]`, so it does not start again. This only keeps the version number current; the website shows no update button.
-  - **Make a big update:** set `"major": true`, the `title`, `message`, `buttonText`, `downloadUrl` and `releaseUrl` in `version.json`. Set `"major": false` later to stop the popup for new visitors.
+- **No updates on the website:** the website has no update popup, no download button and no update check. It loads no update script. Only the Windows desktop app has its own update button (see `desktop/README.md`); the website itself stays popup-free.
 
 **Important:** if you already published older rules, publish the new `firestore.rules` again. The rules require a verified email for every read and write, and they keep email addresses in the private `emails/{uid}` collection (only the member and the Owner can read them). Profile photos, member passes, roles and account delete need the new rules. Without the new rules, new accounts cannot get a member pass. After you publish the rules, open the dashboard once as the Owner and open **Members**. This moves old email addresses from `users` to `emails` and removes them from `users`.
 
