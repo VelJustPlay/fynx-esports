@@ -19,7 +19,7 @@ Updates are automatic in two ways:
 1. **Website changes:** the app loads the live site from GitHub Pages. Every change you push to the site shows up in the app, with no new app release.
 2. **App changes:** when the files in `desktop/` change on `main`, GitHub Actions builds a new installer and publishes a new GitHub Release with a higher version (1.0.1, 1.0.2, ...). The installed app checks for updates when it starts and every 4 hours. When a new version is ready, the app shows an **Update** button in the bottom right corner of the window. The user clicks it to download and restart into the new version. If the user does not click it, the app installs the update by itself after 7 days. The app also shows Windows notifications for new broadcasts and new chat messages.
 
-No manual version change is needed. The workflow sets the version from the workflow run number.
+The app version comes from the `version` field in `desktop/package.json` (three numbers, for example `2.0.1`). If that version is already released, the workflow adds 1 to the last number. Change the `version` field when you want a new major or minor version.
 
 ## For users
 
