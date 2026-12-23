@@ -468,7 +468,7 @@ if (copyPassBtn) {
 
 /* ---------- Member roles (Owner and Admin) ---------- */
 let membersCache = [];
-let emailsById = {}; // Private emails. Filled only for the Owner and Admins.
+let emailsById = {}; // Private emails. Filled only for the Owner.
 
 // Sorting order for the member list: Owner first, then down to Member, then by name.
 const ROLE_RANK = { owner: 0, admin: 1, moderator: 2, "vip+": 3, vip: 4, team: 5, member: 6 };
@@ -479,8 +479,8 @@ async function loadMembers() {
     const snap = await getDocs(collection(db, "users"));
     membersCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-    // Owner and Admin: move old emails from the public profile to the private "emails" collection.
-    if (canManageRoles) {
+    // Owner only: move old emails from the public profile to the private "emails" collection.
+    if (profile.role === "owner") {
       for (const u of membersCache) {
         if (typeof u.email !== "string" || !u.email) continue;
         try {
@@ -494,9 +494,9 @@ async function loadMembers() {
       }
     }
 
-    // Owner and Admin: read the private emails for the member list and profiles.
+    // Owner only: read the private emails for the member list and profiles.
     emailsById = {};
-    if (canManageRoles) {
+    if (profile.role === "owner") {
       await Promise.all(membersCache.map(async (u) => {
         try {
           const eSnap = await getDoc(doc(db, "emails", u.id));
@@ -565,14 +565,14 @@ function renderMembers() {
     const currentRole = ROLE_INFO[u.role] ? u.role : "member";
     const row = el("div", "member-row" + (u.id === currentUser.uid ? " self" : ""));
 
-    // Who: avatar and name. Owner and Admin also see the email.
+    // Who: avatar and name. Only the Owner also sees the email.
     const who = el("div", "member-who");
     const avatar = el("div", "avatar");
     renderAvatar(avatar, u.avatar || "", u.displayName || "?");
     who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
-    if (canManageRoles) {
+    if (profile.role === "owner") {
       info.appendChild(el("span", "", emailsById[u.id] || "No email"));
     } else {
       const roleBadge = el("span", "badge badge-" + roleInfo(currentRole).cls + " member-role", roleInfo(currentRole).badge);
@@ -1552,7 +1552,7 @@ function openProfileModal(u) {
   card.appendChild(head);
 
   const rows = [];
-  if (u.id === currentUser.uid || canManageRoles) {
+  if (u.id === currentUser.uid || profile.role === "owner") {
     const email = u.id === currentUser.uid ? profile.email : emailsById[u.id];
     rows.push(["Email", email || "—"]);
   }

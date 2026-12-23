@@ -142,9 +142,9 @@ service cloud.firestore {
         && (isOwner()
             || (!(resource.data.role in ['owner', 'admin']) && !(request.resource.data.role in ['admin'])));
 
-      // 3) Owner and Admin remove the old email field after it is copied to the private email record.
+      // 3) The Owner removes the old email field after it is copied to the private email record.
       allow update: if activeUser()
-        && canManageRoles()
+        && isOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
         && !('email' in request.resource.data);
 
@@ -207,7 +207,7 @@ service cloud.firestore {
     }
 
     // Private email addresses: one document per member.
-    // Only the member, the Owner and Admins can read it. Other members cannot read it.
+    // Only the member and the Owner can read it. Admins and other members cannot read it.
     match /emails/{uid} {
       function isSelf() {
         return activeUser() && request.auth.uid == uid;
@@ -220,13 +220,13 @@ service cloud.firestore {
           && request.resource.data.email.size() <= 320;
       }
 
-      allow read: if isSelf() || canManageRoles();
+      allow read: if isSelf() || isOwner();
 
-      // The member writes the own login email. Owner and Admin can copy an old email
+      // The member writes the own login email. The Owner can copy an old email
       // from the public member profile into this private record.
       allow create: if validEmail()
         && ((isSelf() && request.resource.data.email == request.auth.token.email)
-            || (canManageRoles()
+            || (isOwner()
                 && exists(userPath(uid))
                 && get(userPath(uid)).data.get('email', '') == request.resource.data.email));
 
