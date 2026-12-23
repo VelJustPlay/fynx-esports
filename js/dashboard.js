@@ -424,6 +424,11 @@ function watchOwnProfile() {
     if (next === profile.worth) return;
     profile.worth = next;
     renderPass();
+    const cached = membersCache.find((m) => m.id === currentUser.uid);
+    if (cached) {
+      cached.worth = next;
+      renderLeaderboard();
+    }
   }, (err) => console.error("Profile watch failed:", err));
 }
 
@@ -546,10 +551,12 @@ async function loadMembers() {
       return String(a.displayName || "").localeCompare(String(b.displayName || ""), undefined, { sensitivity: "base" });
     });
     renderMembers();
+    renderLeaderboard();
   } catch (err) {
     console.error(err);
     list.innerHTML = "";
     list.appendChild(el("p", "empty", "Could not load members. Please try again later."));
+    renderLeaderboard(true);
   }
 }
 
@@ -714,6 +721,71 @@ function renderMembers() {
     list.appendChild(row);
   }
 }
+
+/* ---------- Leaderboard: members by worth, highest first ---------- */
+// Every active member sees the list. Only the Owner can change a worth.
+function renderLeaderboard(failed) {
+  const list = $("leaderboardList");
+  if (!list) return;
+  list.innerHTML = "";
+  if (failed) {
+    list.appendChild(el("p", "empty", "Could not load the leaderboard. Please try again later."));
+    return;
+  }
+  if (!membersCache.length) {
+    list.appendChild(el("p", "empty", "No members yet."));
+    return;
+  }
+
+  const sorted = membersCache.slice().sort((a, b) => {
+    const d = normalizeWorth(b.worth) - normalizeWorth(a.worth);
+    if (d) return d;
+    return String(a.displayName || "").localeCompare(String(b.displayName || ""), undefined, { sensitivity: "base" });
+  });
+
+  sorted.forEach((u, i) => {
+    const rank = i + 1;
+    const worth = normalizeWorth(u.worth);
+    const role = ROLE_INFO[u.role] ? u.role : "member";
+    const row = el("button", "lb-row" + (u.id === currentUser.uid ? " self" : ""));
+    row.type = "button";
+    row.title = "Open profile";
+    if (rank <= 3 && worth > 0) row.classList.add("lb-top-" + rank);
+
+    row.appendChild(el("span", "lb-rank", String(rank)));
+    const avatar = el("div", "avatar");
+    renderAvatar(avatar, u.avatar || "", u.displayName || "?");
+    row.appendChild(avatar);
+
+    const info = el("span", "lb-info");
+    info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
+    info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
+    row.appendChild(info);
+
+    const val = el("span", "lb-worth");
+    val.appendChild(el("span", "lb-worth-num", formatWorth(worth)));
+    if (rank === 1 && worth > 0) val.appendChild(el("span", "lb-worth-tag", "Top worth"));
+    row.appendChild(val);
+
+    row.addEventListener("click", () => openProfileModal(u));
+    list.appendChild(row);
+  });
+}
+
+(function initLeaderboard() {
+  const btn = $("leaderboardRefresh");
+  if (btn) {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      await loadMembers();
+      btn.disabled = false;
+    });
+  }
+  // Load fresh worth values when a member opens the Leaderboard section.
+  document.querySelectorAll('.side-link[data-section="leaderboard"]').forEach((b) => {
+    b.addEventListener("click", () => { loadMembers(); });
+  });
+})();
 
 // Open the Messages page in a private chat with this member.
 function messageMember(u) {
@@ -1666,6 +1738,7 @@ function openProfileModal(u) {
         u.worth = next;
         const cached = membersCache.find((m) => m.id === u.id);
         if (cached) cached.worth = next;
+        renderLeaderboard();
         const dd = card.querySelector("[data-worth]");
         if (dd) dd.textContent = formatWorth(next);
         showMsg(msg, "Worth saved.", "ok");

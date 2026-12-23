@@ -1031,6 +1031,64 @@ button.event-person:hover { border-color: var(--accent); }
 .member-open { cursor: pointer; border-radius: 8px; }
 .member-open:hover strong { color: var(--accent-2); }
 
+/* ---------- Leaderboard (members by worth) ---------- */
+.leaderboard-list { display: flex; flex-direction: column; }
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 8px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.lb-row:first-child { border-top: 0; }
+.lb-row:hover { background: rgba(255, 255, 255, 0.03); }
+.lb-row.self { background: rgba(139, 92, 246, 0.06); }
+.lb-rank {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.lb-row.lb-top-1 .lb-rank { border-color: rgba(251, 191, 36, 0.6); color: #fde68a; background: rgba(251, 191, 36, 0.12); }
+.lb-row.lb-top-2 .lb-rank { border-color: rgba(203, 213, 225, 0.55); color: #e2e8f0; background: rgba(203, 213, 225, 0.1); }
+.lb-row.lb-top-3 .lb-rank { border-color: rgba(251, 146, 60, 0.55); color: #fdba74; background: rgba(251, 146, 60, 0.1); }
+.lb-row .avatar { width: 38px; height: 38px; font-size: 0.9rem; border-width: 1px; flex: none; }
+.lb-info { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; flex: 1; min-width: 0; }
+.lb-info strong { font-size: 0.95rem; line-height: 1.3; overflow-wrap: anywhere; }
+.lb-info .badge { font-size: 0.62rem; }
+.lb-worth { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.lb-worth-num {
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.lb-row.lb-top-1 .lb-worth-num { color: #fde68a; }
+.lb-worth-tag {
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 /* Custom role dropdown (dark, rounded, matches the site) */
 .role-select { position: relative; flex: 1; min-width: 0; }
 .member-controls .role-select { flex: 0 1 200px; width: 200px; }
