@@ -1342,12 +1342,20 @@ $("replyForm").addEventListener("submit", async (e) => {
       createdAt: serverTimestamp()
     });
 
+    // Staff replies set the ticket to "answered". The reply is saved already,
+    // so a failed status change must not show a send error.
     const ticket = tickets.find((t) => t.id === activeId);
     const nextStatus = isStaff && ticket && ticket.authorId !== currentUser.uid ? "answered" : "open";
-    await updateDoc(doc(db, "tickets", activeId), {
-      updatedAt: serverTimestamp(),
-      status: nextStatus
-    });
+    if (!ticket || (ticket.status || "open") !== nextStatus) {
+      try {
+        await updateDoc(doc(db, "tickets", activeId), {
+          updatedAt: serverTimestamp(),
+          status: nextStatus
+        });
+      } catch (err) {
+        console.error("Ticket status update failed:", err);
+      }
+    }
 
     // The live listeners update the messages, the ticket list and the status.
     $("replyBody").value = "";

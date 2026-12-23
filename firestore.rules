@@ -339,32 +339,39 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
       }
 
-      allow read: if activeUser() && (resource.data.authorId == request.auth.uid || isStaff());
+      // On update, only these fields can change. An old ticket that has extra fields still works.
+      function ticketChangedFields() {
+        return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['title', 'category', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']);
+      }
+
+      allow read: if activeUser() && (resource.data.get('authorId', '') == request.auth.uid || isStaff());
 
       allow create: if activeUser()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.status == 'open'
         && ticketFields();
 
+      // The author and staff can update the ticket: reply, close, reopen, mark answered.
       allow update: if activeUser()
-        && (resource.data.authorId == request.auth.uid || isStaff())
-        && request.resource.data.authorId == resource.data.authorId
-        && ticketFields();
+        && (resource.data.get('authorId', '') == request.auth.uid || isStaff())
+        && request.resource.data.get('authorId', '') == resource.data.get('authorId', '')
+        && ticketChangedFields();
 
       // Staff can delete any ticket. A member can delete the own tickets (used on account delete).
       allow delete: if activeUser()
-        && (resource.data.authorId == request.auth.uid || isStaff());
+        && (resource.data.get('authorId', '') == request.auth.uid || isStaff());
 
       // Replies: the ticket owner and staff can read and write replies.
       match /replies/{replyId} {
-        allow read: if activeUser() && (ticketData().authorId == request.auth.uid || isStaff());
+        allow read: if activeUser() && (ticketData().get('authorId', '') == request.auth.uid || isStaff());
 
         // getAfter() is needed here: the first reply is saved in the same batch as the new ticket.
         allow create: if activeUser()
           && request.resource.data.authorId == request.auth.uid
           && (isStaff()
               || (existsAfter(/databases/$(database)/documents/tickets/$(ticketId))
-                  && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.authorId == request.auth.uid))
+                  && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.get('authorId', '') == request.auth.uid))
           && request.resource.data.get('authorAvatar', '') is string
           && request.resource.data.get('authorAvatar', '').size() < 200000
           && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorAvatar', 'body', 'isStaff', 'createdAt']);
@@ -373,7 +380,7 @@ service cloud.firestore {
         // The ticket owner can also clean up replies when the own account or ticket is deleted.
         // Messages cannot be edited.
         allow delete: if activeUser()
-          && (isStaff() || ticketData().authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
+          && (isStaff() || ticketData().get('authorId', '') == request.auth.uid || resource.data.authorId == request.auth.uid);
 
         allow update: if false;
       }
