@@ -308,6 +308,11 @@ function setMode(next) {
 
   tabLogin.classList.toggle("active", isLogin);
   tabRegister.classList.toggle("active", !isLogin);
+  tabLogin.setAttribute("aria-selected", String(isLogin));
+  tabRegister.setAttribute("aria-selected", String(!isLogin));
+  tabLogin.tabIndex = isLogin ? 0 : -1;
+  tabRegister.tabIndex = isLogin ? -1 : 0;
+  form.setAttribute("aria-labelledby", isLogin ? "tabLogin" : "tabRegister");
   nameField.classList.toggle("hidden", isLogin);
   forgotRow.classList.toggle("hidden", !isLogin);
   agreeField.classList.toggle("hidden", isLogin);
@@ -338,6 +343,32 @@ function setMode(next) {
 
 tabLogin.addEventListener("click", () => setMode("login"));
 tabRegister.addEventListener("click", () => setMode("register"));
+
+// Arrow keys move between the two tabs.
+const tabList = tabLogin.closest ? tabLogin.closest(".tabs") : null;
+if (tabList) {
+  tabList.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const next = mode === "login" ? "register" : "login";
+    setMode(next);
+    (next === "login" ? tabLogin : tabRegister).focus();
+  });
+}
+
+// Show or hide the password text.
+const pwToggle = $("pwToggle");
+const passwordInput = $("password");
+if (pwToggle && passwordInput) {
+  pwToggle.addEventListener("click", () => {
+    const show = passwordInput.type === "password";
+    passwordInput.type = show ? "text" : "password";
+    pwToggle.textContent = show ? "Hide" : "Show";
+    pwToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    pwToggle.setAttribute("aria-pressed", String(show));
+    passwordInput.focus({ preventScroll: true });
+  });
+}
 
 // Open the register tab when the URL ends with #register.
 if (location.hash === "#register") setMode("register");
@@ -551,6 +582,10 @@ form.addEventListener("submit", async (e) => {
   if (mode === "register") {
     if (name.length < 2) {
       setMessage("Enter a display name with 2 or more characters.", "error");
+      return;
+    }
+    if (name.length > 32) {
+      setMessage("The display name can have up to 32 characters.", "error");
       return;
     }
     if (!email) {

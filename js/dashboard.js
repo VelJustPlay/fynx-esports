@@ -169,6 +169,7 @@ function el(tag, className, text) {
 function toast(text) {
   document.querySelectorAll(".toast").forEach((n) => n.remove());
   const t = el("div", "toast", text);
+  t.setAttribute("role", "status");
   document.body.appendChild(t);
   setTimeout(() => {
     t.classList.add("out");
@@ -531,7 +532,11 @@ function renderProfile() {
 }
 
 async function logout() {
-  if (isConfigured) await signOut(auth);
+  try {
+    if (isConfigured) await signOut(auth);
+  } catch (err) {
+    console.error("Log out failed:", err);
+  }
   location.href = "index.html";
 }
 
@@ -977,6 +982,25 @@ function renderMembers() {
           menu.classList.remove("hidden");
           trigger.setAttribute("aria-expanded", "true");
           roleWrap.classList.add("open");
+          const pick = menu.querySelector(".role-opt.selected") || menu.querySelector(".role-opt");
+          if (pick) pick.focus();
+        }
+      });
+      menu.addEventListener("keydown", (e) => {
+        const opts = Array.prototype.slice.call(menu.querySelectorAll(".role-opt"));
+        if (!opts.length) return;
+        const i = opts.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          opts[(i + 1) % opts.length].focus();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          opts[(i - 1 + opts.length) % opts.length].focus();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAllRoleMenus();
+          trigger.focus();
         }
       });
     }
@@ -1659,7 +1683,14 @@ $("saveProfileBtn").addEventListener("click", async () => {
 (function initPassTilt() {
   const pass = $("passCard");
   if (!pass) return;
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  // Members who ask for less motion get no tilt.
+  if (reduce && reduce.matches) return;
   pass.addEventListener("mousemove", (e) => {
+    if (reduce && reduce.matches) {
+      pass.style.transform = "";
+      return;
+    }
     const r = pass.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - 0.5;
     const y = (e.clientY - r.top) / r.height - 0.5;
@@ -1671,7 +1702,28 @@ $("saveProfileBtn").addEventListener("click", async () => {
 })();
 
 /* ---------- Delete account (instant) ---------- */
+// Keep the Tab key inside an open dialog.
+function trapFocus(e, box) {
+  if (e.key !== "Tab" || !box) return;
+  const items = Array.prototype.slice.call(box.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter((n) => n.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+let deleteOpener = null;
+
 function openDeleteModal() {
+  deleteOpener = document.activeElement;
   $("deletePassword").value = "";
   showMsg($("deleteMsg"), "");
   $("confirmDeleteBtn").disabled = false;
@@ -1683,6 +1735,8 @@ function openDeleteModal() {
 function closeDeleteModal() {
   $("deleteModal").classList.add("hidden");
   document.body.style.overflow = "";
+  if (deleteOpener && deleteOpener.focus) deleteOpener.focus({ preventScroll: true });
+  deleteOpener = null;
 }
 
 $("openDeleteBtn").addEventListener("click", openDeleteModal);
@@ -1690,6 +1744,8 @@ $("cancelDeleteBtn").addEventListener("click", closeDeleteModal);
 $("deleteModal").addEventListener("click", (e) => {
   if (e.target === $("deleteModal")) closeDeleteModal();
 });
+$("deleteModal").addEventListener("keydown", (e) => trapFocus(e, $("deleteModal").querySelector(".modal")));
+$("profileModal").addEventListener("keydown", (e) => trapFocus(e, $("profileModal").querySelector(".modal")));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("deleteModal").classList.contains("hidden")) closeDeleteModal();
 });
@@ -2454,9 +2510,12 @@ function youtubeLink(value) {
   return "https://youtube.com/@" + raw.replace(/^@/, "");
 }
 
+let profileOpener = null;
+
 function openProfileModal(u) {
   const card = $("profileCard");
   if (!card) return;
+  profileOpener = document.activeElement;
   card.innerHTML = "";
   const role = ROLE_INFO[u.role] ? u.role : "member";
 
@@ -2579,6 +2638,8 @@ function openProfileModal(u) {
 function closeProfileModal() {
   $("profileModal").classList.add("hidden");
   document.body.style.overflow = "";
+  if (profileOpener && profileOpener.focus) profileOpener.focus({ preventScroll: true });
+  profileOpener = null;
 }
 
 $("profileCloseBtn").addEventListener("click", closeProfileModal);

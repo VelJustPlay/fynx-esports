@@ -115,6 +115,7 @@ function el(tag, className, text) {
 function toast(text) {
   document.querySelectorAll(".toast").forEach((n) => n.remove());
   const t = el("div", "toast", text);
+  t.setAttribute("role", "status");
   document.body.appendChild(t);
   setTimeout(() => {
     t.classList.add("out");
@@ -277,7 +278,11 @@ if (!isConfigured) {
 }
 
 async function logout() {
-  if (isConfigured) await signOut(auth);
+  try {
+    if (isConfigured) await signOut(auth);
+  } catch (err) {
+    console.error("Log out failed:", err);
+  }
   location.href = "index.html";
 }
 $("logoutLink").addEventListener("click", (e) => {
@@ -492,9 +497,11 @@ window.addEventListener("popstate", () => {
 });
 
 // Rotate or resize the window: keep the page lock in sync with the phone layout.
-mobileQuery.addEventListener("change", () => {
+function onMobileLayoutChange() {
   document.body.classList.toggle("chat-room-open", roomVisible && mobileQuery.matches);
-});
+}
+if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", onMobileLayoutChange);
+else if (mobileQuery.addListener) mobileQuery.addListener(onMobileLayoutChange);
 
 function focusInput() {
   const input = $("msgInput");
@@ -701,10 +708,11 @@ input.addEventListener("input", () => {
   input.style.height = Math.min(input.scrollHeight, 140) + "px";
 });
 input.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
-    e.preventDefault();
-    $("msgForm").requestSubmit();
-  }
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  // On a phone the Send button sends the message; Enter adds a new line.
+  if (mobileQuery.matches) return;
+  e.preventDefault();
+  $("msgForm").requestSubmit();
 });
 
 $("msgForm").addEventListener("submit", async (e) => {

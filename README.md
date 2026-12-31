@@ -31,6 +31,7 @@ A static website for the FYNX Esports team.
 - **Dashboard on a small screen:** up to 1000px wide, only Overview shows the account card, Messages and Log out, and the news. The other screens show the section chips and the section itself. Up to 900px wide, Tickets: a tap opens the ticket in a full-screen view with a back button (the system Back button also closes it), and the **New ticket** button opens and closes the ticket form. Up to 820px wide, each member is a card, with Message and View profile, then the role menu and Remove for Owner and Admin. Profile: fields are grouped under Public profile and Social links; Save profile spans the full width up to 600px wide.
 - **Navigation:** every page uses the same top menu, with a menu button on phones. Logged-in pages show Dashboard, Messages and Log out; public pages show Home and Dashboard. The dashboard has a section menu (Overview, Tickets, Events, Members, Profile, Account) that shows one part at a time and stays at the top on phones. Messages and Log out are always one click away. The menu and section switching live in `js/ui.js` (page layout only); the account code is unchanged. The dashboard keeps a few hidden hook elements (`eventsToggle`, `membersToggle`, `eventsCount`, `membersCount`) and the `#dashGrid` wrapper so `js/dashboard.js` works without changes. The Members title and the Members menu item show the member count only for Owner and Admin; `js/ui.js` reads the count that `js/dashboard.js` writes.
 - Animations: section changes, member pass tilt, modal and toast motion. They turn off when the system asks for less motion.
+- **Access and polish:** every page starts with a **Skip to main content** link for keyboard users, and all fields and buttons have a visible focus ring. The Log in / Register tabs work with the left and right arrow keys and tell screen readers which tab is open. The login form has a **Show / Hide** button for the password. The display name field stops at 32 characters, like the profile. Chat: on a computer Enter sends the message, on a phone Enter adds a new line and the Send button sends it. Status messages (toasts) are announced to screen readers. Open dialogs keep the Tab key inside and give the focus back on close. The role menu works with the arrow keys and Escape. The pass tilt is off for members who ask for less motion.
 
 ## Pages
 
@@ -40,6 +41,7 @@ A static website for the FYNX Esports team.
 | `login.html` | Log in, register and email verification (Firebase Auth) |
 | `dashboard.html` | Dashboard sections: overview (member pass), tickets and replies, events, members, profile, account delete |
 | `chat.html` | Messages: team chat and private one-to-one messages |
+| `404.html` | **Page not found** page (GitHub Pages shows it for missing links) |
 | `firestore.rules` | Security rules for Cloud Firestore |
 | `firebase-config.js` | Your Firebase web app config (paste it here) |
 
@@ -76,6 +78,7 @@ If another account claimed Owner by mistake, open **Firestore Database > Data > 
 2. Under **Build and deployment**, choose **Deploy from a branch**.
 3. Select branch `main` and folder `/ (root)`, then click **Save**.
 4. Wait 1 to 2 minutes. The site is at `https://<your-username>.github.io/<repo-name>/`.
+   The custom `404.html` page uses links that start with `/fynx-esports/` (the repository name). If the repository name changes, change these links too.
 
 In Firebase, open **Authentication > Settings > Authorized domains** and add
 `<your-username>.github.io` so login works on the live site.

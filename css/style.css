@@ -92,6 +92,21 @@ h1, h2, h3 {
 
 .hidden { display: none !important; }
 
+/* Keyboard: the first Tab shows a link to the main content. */
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -70px;
+  z-index: 100;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.skip-link:focus { top: 10px; }
+
 /* ---------- Header and main menu ---------- */
 .site-header {
   position: sticky;
@@ -290,6 +305,27 @@ label.btn { cursor: pointer; }
 }
 
 .field textarea { min-height: 110px; resize: vertical; }
+
+/* Show or hide the password text. */
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 64px; }
+.pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--accent-2);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pw-toggle:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.pw-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .field .check {
   display: flex;
@@ -613,7 +649,7 @@ label.btn { cursor: pointer; }
   font-size: 0.86rem;
   outline: none;
 }
-.broadcast-form input:focus { border-color: var(--accent); }
+.broadcast-form input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .broadcast-form .btn { flex: none; }
 .broadcast-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .broadcast-foot .form-msg { min-height: 0; margin: 0; font-size: 0.8rem; }
@@ -891,7 +927,7 @@ label.btn { cursor: pointer; }
   padding: 8px 12px;
   outline: none;
 }
-.ticket-search:focus { border-color: var(--accent-line); }
+.ticket-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ticket-search::placeholder { color: var(--muted); }
 
 .ticket-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
@@ -1387,7 +1423,7 @@ button.event-person:hover { border-color: var(--accent-line); }
   text-align: left;
   cursor: pointer;
 }
-.role-opt:hover, .role-opt:focus-visible { background: rgba(255, 255, 255, 0.06); outline: none; }
+.role-opt:hover, .role-opt:focus-visible { background: rgba(255, 255, 255, 0.06); }
 .role-opt.selected { background: var(--accent-soft); }
 .role-check { margin-left: auto; color: var(--accent-2); font-weight: 700; font-size: 0.85rem; }
 
@@ -1595,7 +1631,7 @@ button.event-person:hover { border-color: var(--accent-line); }
   outline: none;
   transition: border-color 0.15s ease;
 }
-.dm-search:focus { border-color: var(--accent); }
+.dm-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 .dm-list { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; min-height: 0; flex: 1; padding-right: 2px; }
 
@@ -1792,7 +1828,7 @@ button.event-person:hover { border-color: var(--accent-line); }
   transition: border-color 0.15s ease;
 }
 .msg-compose textarea::placeholder { color: #67677c; }
-.msg-compose textarea:focus { border-color: var(--accent); }
+.msg-compose textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 .msg-send {
   flex: none;
@@ -2099,6 +2135,11 @@ button.event-person:hover { border-color: var(--accent-line); }
   .field textarea { min-height: 96px; }
   .btn { padding: 10px 15px; font-size: 0.88rem; }
   .btn-sm { padding: 7px 12px; font-size: 0.82rem; }
+
+  /* Bigger tap targets on phones. */
+  .pass-copy { padding: 7px 12px; font-size: 0.76rem; }
+  .filter-chip { padding: 8px 13px; }
+  .reply-del { padding: 6px 8px; }
 
   .member-search { max-width: none; }
   .member-search input { font-size: 16px; }

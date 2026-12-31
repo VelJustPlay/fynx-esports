@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Messages — FYNX Esports</title>
+  <meta name="description" content="Team chat and private messages for FYNX Esports members.">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
@@ -18,6 +19,7 @@
   <link rel="stylesheet" href="css/style.css?v=2.1.1">
 </head>
 <body>
+  <a class="skip-link" href="#chatMain">Skip to main content</a>
   <header class="site-header">
     <div class="container nav">
       <a class="brand" href="index.html">
@@ -76,7 +78,7 @@
         </aside>
 
         <!-- The open conversation -->
-        <section class="chat-main" aria-live="polite">
+        <section class="chat-main">
           <div class="chat-top">
             <button class="chat-back" id="chatBack" type="button" aria-label="Back to chats" title="Back to chats">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -91,7 +93,7 @@
             <span class="badge hidden" id="peerBadge"></span>
           </div>
 
-          <div class="msg-list" id="msgList">
+          <div class="msg-list" id="msgList" role="log" aria-live="polite" aria-label="Messages">
             <p class="empty">Loading messages...</p>
           </div>
 
