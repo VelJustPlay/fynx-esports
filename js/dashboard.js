@@ -39,6 +39,7 @@ let canManageRoles = false;
 let tickets = [];
 let activeId = null;
 let ticketFilter = "all";
+let ticketQuery = "";
 let threadUnsub = null;
 let ticketsUnsub = null;
 let broadcastUnsub = null;
@@ -49,6 +50,14 @@ let eventsData = [];
 const eventSignups = {};
 const eventSignupUnsubs = {};
 let newEventImage = "";
+let seasonNumber = 1;
+let seasonStartedAt = null;
+let seasonUnsub = null;
+let seasonsUnsub = null;
+let seasonsData = [];
+let ticketReplyUnsubs = {};
+const ticketReplyLatest = {};
+const ticketSeen = {};
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
 
@@ -86,7 +95,7 @@ function formatWorth(value) {
 function fillWorthNode(node, value) {
   node.textContent = "";
   const coin = document.createElement("img");
-  coin.src = "assets/coin.svg?v=2.0.2";
+  coin.src = "assets/coin.svg?v=2.1.0";
   coin.alt = "";
   coin.className = "coin-icon";
   coin.width = 18;
@@ -288,6 +297,8 @@ if (!isConfigured) {
     await loadTickets();
     watchTickets();
     watchBroadcast();
+    Object.assign(ticketSeen, loadTicketSeen());
+    watchSeasons();
   });
 }
 
@@ -444,6 +455,10 @@ function applyRole() {
       ? "Pick a role. It saves at once. Click a member to see the profile."
       : "Click a member to see the profile.";
   }
+
+  // Only the Owner starts a new leaderboard season.
+  const newSeasonBtn = $("newSeasonBtn");
+  if (newSeasonBtn) newSeasonBtn.classList.toggle("hidden", role !== "owner");
 }
 
 function renderHeader() {
@@ -574,6 +589,189 @@ if (copyPassBtn) {
     }, 1600);
   });
 }
+
+/* ---------- Save the member pass as a PNG image (no server needed) ---------- */
+const ROLE_ART = {
+  owner: { accent: "#fbbf24", hex: "#fde68a" },
+  admin: { accent: "#f87171", hex: "#fecaca" },
+  moderator: { accent: "#60a5fa", hex: "#bfdbfe" },
+  "vip+": { accent: "#f472b6", hex: "#fbcfe8" },
+  vip: { accent: "#a78bfa", hex: "#ddd6fe" },
+  team: { accent: "#34d399", hex: "#a7f3d0" },
+  member: { accent: "#8b5cf6", hex: "#f5f3ff" }
+};
+
+function loadCanvasImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+// Draw the member pass on a canvas and return it as a PNG file.
+async function renderPassBlob() {
+  const info = roleInfo(profile.role);
+  const art = ROLE_ART[profile.role] || ROLE_ART.member;
+  if (document.fonts && document.fonts.ready) {
+    try { await document.fonts.ready; } catch (err) {}
+  }
+  const imgs = await Promise.all([
+    loadCanvasImage("assets/coin.svg?v=2.1.0"),
+    loadCanvasImage("assets/logo.png")
+  ]);
+  const coin = imgs[0];
+  const logo = imgs[1];
+
+  const W = 1000;
+  const H = 630;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available.");
+  const sans = "Inter, system-ui, sans-serif";
+  const display = "Rajdhani, Inter, system-ui, sans-serif";
+
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  // Card background.
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#15151f");
+  bg.addColorStop(1, "#1e1e2e");
+  ctx.fillStyle = bg;
+  rr(0, 0, W, H, 40);
+  ctx.fill();
+
+  // Logo watermark at the bottom right.
+  if (logo && logo.width) {
+    ctx.save();
+    ctx.globalAlpha = 0.07;
+    const lw = 360;
+    const lh = (logo.height / logo.width) * lw;
+    ctx.drawImage(logo, W - lw + 20, H - lh - 10, lw, lh);
+    ctx.restore();
+  }
+
+  // Role colour stripe on the left, inside the rounded card.
+  ctx.save();
+  rr(0, 0, W, H, 40);
+  ctx.clip();
+  ctx.fillStyle = art.accent;
+  ctx.fillRect(0, 0, 14, H);
+  ctx.restore();
+
+  // Card border in the role colour.
+  ctx.strokeStyle = art.accent + "66";
+  ctx.lineWidth = 3;
+  rr(1.5, 1.5, W - 3, H - 3, 38);
+  ctx.stroke();
+
+  // Top row: role pass name and the FYNX chip.
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = art.accent;
+  ctx.font = "600 24px " + sans;
+  ctx.fillText(info.label.toUpperCase(), 70, 96);
+
+  ctx.font = "700 20px " + sans;
+  const chipW = ctx.measureText("FYNX").width + 36;
+  ctx.strokeStyle = art.accent + "66";
+  ctx.lineWidth = 2;
+  rr(W - 70 - chipW, 62, chipW, 44, 10);
+  ctx.stroke();
+  ctx.fillStyle = art.hex;
+  ctx.fillText("FYNX", W - 70 - chipW + 18, 92);
+
+  // Pass code: 0x00000001.
+  ctx.fillStyle = "#9a9aae";
+  ctx.font = "600 34px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText("0x", 70, 252);
+  const prefixW = ctx.measureText("0x").width;
+  ctx.fillStyle = art.hex;
+  ctx.font = "700 112px " + display;
+  ctx.fillText(profile.memberNo || "--------", 70 + prefixW + 12, 274);
+
+  // Worth with the FYNX Coin.
+  ctx.fillStyle = "#9a9aae";
+  ctx.font = "600 22px " + sans;
+  ctx.fillText("WORTH", 70, 358);
+  if (coin) ctx.drawImage(coin, 70, 376, 44, 44);
+  ctx.fillStyle = "#f2f2f7";
+  ctx.font = "700 60px " + display;
+  ctx.fillText(formatWorth(profile.worth), 70 + (coin ? 56 : 0), 416);
+
+  // Member name and join date at the bottom.
+  const nameText = String(profile.displayName || "MEMBER").toUpperCase();
+  let nameSize = 54;
+  ctx.font = "700 " + nameSize + "px " + display;
+  while (nameSize > 26 && ctx.measureText(nameText).width > 560) {
+    nameSize -= 2;
+    ctx.font = "700 " + nameSize + "px " + display;
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(nameText, 70, 548);
+
+  const ms = tsMillis(profile.createdAt);
+  if (ms) {
+    const since = "Member since " + new Date(ms).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+    ctx.fillStyle = "#9a9aae";
+    ctx.font = "500 24px " + sans;
+    ctx.fillText(since, W - 70 - ctx.measureText(since).width, 548);
+  }
+
+  return new Promise((resolve, reject) => {
+    try {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("Could not make the pass image."));
+      }, "image/png");
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function savePassImage() {
+  if (!profile.memberNo) {
+    toast("Your pass is not ready yet.");
+    return;
+  }
+  const btn = $("savePassBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const blob = await renderPassBlob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fynx-pass-0x" + profile.memberNo + ".png";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast("Pass image saved.");
+  } catch (err) {
+    console.error(err);
+    toast("Could not save the pass image. Try again.");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+const savePassBtn = $("savePassBtn");
+if (savePassBtn) savePassBtn.addEventListener("click", savePassImage);
 
 /* ---------- Member roles (Owner and Admin) ---------- */
 let membersCache = [];
@@ -816,6 +1014,7 @@ function renderStreak() {
     status.textContent = "You saved today. Come back tomorrow to grow the streak.";
     btn.disabled = true;
     btn.textContent = "Saved today";
+    updateStreakReminder();
     return;
   }
   btn.disabled = false;
@@ -826,6 +1025,29 @@ function renderStreak() {
     status.textContent = "Your last save was more than a day ago. Save today to start again at 1.";
   } else {
     status.textContent = "Save your streak for today.";
+  }
+  updateStreakReminder();
+}
+
+// Small note on Overview: shows while today's streak is not saved yet.
+function updateStreakReminder() {
+  const box = $("streakReminder");
+  if (!box) return;
+  const today = localDayKey(new Date());
+  const saved = profile.lastStreakDay === today;
+  box.classList.toggle("hidden", saved);
+  if (saved) return;
+  const text = $("streakReminderText");
+  if (!text) return;
+  const cur = effectiveStreak(profile);
+  if (profile.lastStreakDay === yesterdayDayKey()) {
+    text.textContent = cur > 0
+      ? `Your ${cur}-day streak is still alive. Save today to keep it going.`
+      : "Save today's streak to keep it going.";
+  } else if (cur > 0) {
+    text.textContent = "Your streak can start again today. Save it now.";
+  } else {
+    text.textContent = "You have not saved today's streak yet.";
   }
 }
 
@@ -1020,6 +1242,192 @@ function setLbTab(name) {
   document.querySelectorAll('.side-link[data-section="leaderboard"]').forEach((b) => {
     b.addEventListener("click", () => { loadMembers(); });
   });
+})();
+
+/* ---------- Leaderboard seasons: history list and New season (Owner) ---------- */
+function watchSeasons() {
+  if (!currentUser) return;
+  if (!seasonUnsub) {
+    seasonUnsub = onSnapshot(doc(db, "meta", "season"), (snap) => {
+      const d = snap.exists() ? snap.data() : null;
+      seasonNumber = d && Number.isInteger(d.number) && d.number >= 1 ? d.number : 1;
+      seasonStartedAt = d && d.startedAt ? d.startedAt : null;
+      renderSeasonInfo();
+    }, (err) => console.error("Season watch failed:", err));
+  }
+  if (!seasonsUnsub) {
+    seasonsUnsub = onSnapshot(collection(db, "seasons"), (snap) => {
+      seasonsData = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      seasonsData.sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0));
+      renderSeasonHistory();
+    }, (err) => {
+      console.error("Season history watch failed:", err);
+      renderSeasonHistory(true);
+    });
+  }
+}
+
+function renderSeasonInfo() {
+  const badge = $("seasonBadge");
+  if (badge) badge.textContent = "Season " + seasonNumber;
+}
+
+function seasonTopList(title, list, coin, valueText) {
+  const col = el("div", "season-col");
+  col.appendChild(el("p", "season-col-title", title));
+  if (!list.length) {
+    col.appendChild(el("p", "empty", "No values."));
+    return col;
+  }
+  const ol = el("ol", "season-top");
+  list.slice(0, 5).forEach((r) => {
+    const li = el("li", "season-top-row");
+    li.appendChild(el("span", "season-top-name", r.name || "Member"));
+    const val = el("span", "season-top-val");
+    if (coin) {
+      const img = document.createElement("img");
+      img.src = "assets/coin.svg?v=2.1.0";
+      img.alt = "";
+      img.className = "coin-icon";
+      img.width = 14;
+      img.height = 14;
+      val.appendChild(img);
+    }
+    val.appendChild(document.createTextNode(valueText(r)));
+    li.appendChild(val);
+    ol.appendChild(li);
+  });
+  col.appendChild(ol);
+  return col;
+}
+
+function renderSeasonHistory(failed) {
+  const box = $("seasonHistory");
+  if (!box) return;
+  box.innerHTML = "";
+  if (failed) {
+    box.appendChild(el("p", "empty", "Could not load the season history. Please try again later."));
+    return;
+  }
+  if (!seasonsData.length) {
+    box.appendChild(el("p", "empty", "No finished seasons yet. The Owner can start a new season to save the current results here."));
+    return;
+  }
+  for (const s of seasonsData) {
+    const card = el("article", "season-card");
+    const head = el("div", "season-card-head");
+    head.appendChild(el("strong", "", "Season " + (Number(s.number) || "?")));
+    const ended = tsMillis(s.endedAt);
+    const meta = "Ended " + (ended ? formatDate(ended) : "date unknown") + (s.endedByName ? " · by " + s.endedByName : "");
+    head.appendChild(el("span", "season-card-meta", meta));
+    card.appendChild(head);
+    const cols = el("div", "season-cols");
+    cols.appendChild(seasonTopList("Top worth", Array.isArray(s.worth) ? s.worth : [], true, (r) => formatWorth(r.worth)));
+    cols.appendChild(seasonTopList("Top streak", Array.isArray(s.streak) ? s.streak : [], false, (r) => {
+      const n = Math.max(normalizeStreak(r.bestStreak), normalizeStreak(r.streak));
+      return n + (n === 1 ? " day" : " days");
+    }));
+    card.appendChild(cols);
+    box.appendChild(card);
+  }
+}
+
+async function startNewSeason() {
+  if (!currentUser || profile.role !== "owner") return;
+  const btn = $("newSeasonBtn");
+  const finishing = seasonNumber;
+  const ok = window.confirm(
+    `Start season ${finishing + 1}? The results of season ${finishing} go to the history list. ` +
+    "The worth and the streak of every member go back to 0. This cannot be undone."
+  );
+  if (!ok) return;
+  btn.disabled = true;
+  try {
+    // Fresh member list: the saved results and the reset use the newest values.
+    const snap = await getDocs(collection(db, "users"));
+    const users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const byName = (a, b) => String(a.displayName || "").localeCompare(String(b.displayName || ""), undefined, { sensitivity: "base" });
+
+    const worthTop = users
+      .filter((u) => normalizeWorth(u.worth) > 0)
+      .sort((a, b) => normalizeWorth(b.worth) - normalizeWorth(a.worth) || byName(a, b))
+      .slice(0, 10)
+      .map((u) => ({
+        name: u.displayName || "Member",
+        role: ROLE_INFO[u.role] ? u.role : "member",
+        worth: normalizeWorth(u.worth)
+      }));
+
+    const streakTop = users
+      .filter((u) => normalizeStreak(u.bestStreak) > 0 || effectiveStreak(u) > 0)
+      .sort((a, b) => {
+        const sb = Math.max(normalizeStreak(b.bestStreak), effectiveStreak(b));
+        const sa = Math.max(normalizeStreak(a.bestStreak), effectiveStreak(a));
+        return sb - sa || byName(a, b);
+      })
+      .slice(0, 10)
+      .map((u) => ({
+        name: u.displayName || "Member",
+        role: ROLE_INFO[u.role] ? u.role : "member",
+        streak: effectiveStreak(u),
+        bestStreak: Math.max(normalizeStreak(u.bestStreak), effectiveStreak(u))
+      }));
+
+    // 1. Save this season's results to the history list.
+    await setDoc(doc(db, "seasons", "season-" + finishing), {
+      number: finishing,
+      startedAt: seasonStartedAt || null,
+      endedAt: serverTimestamp(),
+      endedBy: currentUser.uid,
+      endedByName: profile.displayName || "Owner",
+      worth: worthTop,
+      streak: streakTop
+    });
+
+    // 2. Reset the worth and the streak of every member who has one. Batches of 400 writes.
+    const reset = users.filter((u) =>
+      normalizeWorth(u.worth) > 0 ||
+      normalizeStreak(u.streak) > 0 ||
+      normalizeStreak(u.bestStreak) > 0 ||
+      (typeof u.lastStreakDay === "string" && u.lastStreakDay !== "")
+    );
+    for (let i = 0; i < reset.length; i += 400) {
+      const batch = writeBatch(db);
+      reset.slice(i, i + 400).forEach((u) => {
+        batch.update(doc(db, "users", u.id), { worth: 0, streak: 0, bestStreak: 0, lastStreakDay: "" });
+      });
+      await batch.commit();
+    }
+
+    // 3. Open the next season. The live listener updates the badge.
+    await setDoc(doc(db, "meta", "season"), {
+      number: finishing + 1,
+      startedAt: serverTimestamp(),
+      startedBy: currentUser.uid
+    });
+
+    // 4. Update this page at once.
+    if (reset.some((u) => u.id === currentUser.uid)) {
+      profile.worth = 0;
+      profile.streak = 0;
+      profile.bestStreak = 0;
+      profile.lastStreakDay = "";
+      renderPass();
+      renderStreak();
+    }
+    await loadMembers();
+    toast(`Season ${finishing + 1} started.`);
+  } catch (err) {
+    console.error(err);
+    toast("Could not start the new season. Please try again later.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+(function initSeason() {
+  const btn = $("newSeasonBtn");
+  if (btn) btn.addEventListener("click", startNewSeason);
 })();
 
 // Open the Messages page in a private chat with this member.
@@ -1426,6 +1834,7 @@ function watchTickets() {
       ? `All tickets (${tickets.length})`
       : `Your tickets (${tickets.length})`;
     renderTicketList();
+    watchOwnTicketReplies();
 
     // Keep the open thread header in sync when staff change the status or delete the ticket.
     if (activeId) {
@@ -1448,11 +1857,15 @@ function renderTicketList() {
     list.appendChild(el("p", "empty", isStaff ? "No tickets yet. Tickets from all members appear here." : "You have no tickets yet. Open one to contact the team."));
     return;
   }
-  const shown = ticketFilter === "all"
-    ? tickets
-    : tickets.filter((t) => (t.status || "open") === ticketFilter);
+  const q = ticketQuery.trim().toLowerCase();
+  const shown = tickets.filter((t) => {
+    if (ticketFilter !== "all" && (t.status || "open") !== ticketFilter) return false;
+    if (!q) return true;
+    const hay = [t.title || "", t.category || "", isStaff ? (t.authorName || "") : ""].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
   if (!shown.length) {
-    list.appendChild(el("p", "empty", `No ${ticketFilter} tickets.`));
+    list.appendChild(el("p", "empty", q ? `No tickets match "${ticketQuery.trim()}".` : `No ${ticketFilter} tickets.`));
     return;
   }
   for (const t of shown) {
@@ -1489,6 +1902,96 @@ function renderTicketList() {
     renderTicketList();
   });
 })();
+
+// Search tickets by title, category or (for staff) member name.
+(function initTicketSearch() {
+  const input = $("ticketSearch");
+  if (!input) return;
+  input.addEventListener("input", () => {
+    ticketQuery = input.value;
+    renderTicketList();
+  });
+})();
+
+/* ---------- Ticket reply alert: red dot on the Tickets link ---------- */
+// The last staff reply the member saw (in this browser) for each own ticket.
+function loadTicketSeen() {
+  if (!currentUser) return {};
+  try {
+    const raw = window.localStorage.getItem("fynxTicketSeen:" + currentUser.uid);
+    const map = raw ? JSON.parse(raw) : {};
+    return map && typeof map === "object" ? map : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveTicketSeen() {
+  if (!currentUser) return;
+  try {
+    window.localStorage.setItem("fynxTicketSeen:" + currentUser.uid, JSON.stringify(ticketSeen));
+  } catch (err) {
+    // Browser storage can be off. The dot still works until the page closes.
+  }
+}
+
+function markTicketSeen(id) {
+  const latest = ticketReplyLatest[id] || 0;
+  if (!latest || latest <= (ticketSeen[id] || 0)) return;
+  ticketSeen[id] = latest;
+  saveTicketSeen();
+  updateTicketsNavDot();
+}
+
+function updateTicketsNavDot() {
+  const dot = $("ticketsNavDot");
+  if (!dot || !currentUser) return;
+  let unread = false;
+  for (const t of tickets) {
+    if (t.authorId !== currentUser.uid) continue;
+    const latest = ticketReplyLatest[t.id] || 0;
+    if (latest && latest > (ticketSeen[t.id] || 0)) {
+      unread = true;
+      break;
+    }
+  }
+  dot.classList.toggle("hidden", !unread);
+  const link = dot.closest ? dot.closest(".side-link") : null;
+  if (link) {
+    if (unread) link.setAttribute("aria-label", "Tickets: new staff reply");
+    else link.removeAttribute("aria-label");
+  }
+}
+
+// Watch the replies of the own tickets, so a new staff reply shows the dot
+// also when the ticket was closed and the page was loaded again.
+function watchOwnTicketReplies() {
+  if (!currentUser) return;
+  const mine = tickets.filter((t) => t.authorId === currentUser.uid);
+  const ids = new Set(mine.map((t) => t.id));
+  for (const id of Object.keys(ticketReplyUnsubs)) {
+    if (ids.has(id)) continue;
+    try { ticketReplyUnsubs[id](); } catch (err) { console.error(err); }
+    delete ticketReplyUnsubs[id];
+    delete ticketReplyLatest[id];
+  }
+  for (const id of ids) {
+    if (ticketReplyUnsubs[id]) continue;
+    ticketReplyUnsubs[id] = onSnapshot(collection(db, "tickets", id, "replies"), (snap) => {
+      let latest = 0;
+      snap.docs.forEach((d) => {
+        const r = d.data();
+        if (!r.isStaff || r.authorId === currentUser.uid) return;
+        const ms = tsMillis(r.createdAt);
+        if (ms > latest) latest = ms;
+      });
+      ticketReplyLatest[id] = latest;
+      if (activeId === id) markTicketSeen(id);
+      updateTicketsNavDot();
+    }, (err) => console.error("Reply watch failed:", err));
+  }
+  updateTicketsNavDot();
+}
 
 $("newTicketForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1698,6 +2201,7 @@ function openTicket(id) {
   syncThreadStatus(ticket);
   showMsg($("replyMsg"), "");
   setTicketView(true);
+  markTicketSeen(id);
   if (ticketMobile.matches) {
     // One history entry for the open ticket, so system Back returns to the list.
     if (!ticketHistory) {

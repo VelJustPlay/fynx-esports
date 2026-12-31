@@ -173,6 +173,20 @@ service cloud.firestore {
         && request.resource.data.lastStreakDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.lastStreakDay != resource.data.get('lastStreakDay', '');
 
+      // 6) Owner starts a new leaderboard season: worth and every streak go back to 0.
+      //    The old results are saved first in the "seasons" collection.
+      allow update: if activeUser()
+        && isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['worth', 'streak', 'bestStreak', 'lastStreakDay'])
+        && request.resource.data.worth is int
+        && request.resource.data.worth == 0
+        && request.resource.data.streak is int
+        && request.resource.data.streak == 0
+        && request.resource.data.bestStreak is int
+        && request.resource.data.bestStreak == 0
+        && request.resource.data.lastStreakDay is string
+        && request.resource.data.lastStreakDay == '';
+
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).
       allow delete: if activeUser() && (isSelf() || isOwner());
@@ -219,6 +233,44 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
         && !('email' in request.resource.data);
       allow delete: if activeUser() && resource.data.uid == request.auth.uid;
+    }
+
+    // Current leaderboard season: the season number, its start and who started it.
+    // Every active member reads it. Only the Owner starts a new season.
+    match /meta/season {
+      allow read: if activeUser();
+      allow create, update: if activeUser()
+        && isOwner()
+        && request.resource.data.keys().hasOnly(['number', 'startedAt', 'startedBy'])
+        && request.resource.data.number is int
+        && request.resource.data.number >= 1
+        && request.resource.data.startedAt is timestamp
+        && request.resource.data.startedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Finished leaderboard seasons: the Owner saves the results here when a new season starts.
+    // Every active member reads the history list. Results are never deleted.
+    match /seasons/{seasonId} {
+      function validSeason() {
+        return request.resource.data.keys().hasOnly(['number', 'startedAt', 'endedAt', 'endedBy', 'endedByName', 'worth', 'streak'])
+          && request.resource.data.number is int
+          && request.resource.data.number >= 1
+          && (!('startedAt' in request.resource.data)
+              || request.resource.data.startedAt == null
+              || request.resource.data.startedAt is timestamp)
+          && request.resource.data.endedAt is timestamp
+          && request.resource.data.endedBy == request.auth.uid
+          && request.resource.data.endedByName is string
+          && request.resource.data.endedByName.size() <= 80
+          && request.resource.data.worth is list
+          && request.resource.data.worth.size() <= 20
+          && request.resource.data.streak is list
+          && request.resource.data.streak.size() <= 20;
+      }
+      allow read: if activeUser();
+      allow create, update: if activeUser() && isOwner() && validSeason();
+      allow delete: if false;
     }
 
     // Removed members: the Owner writes one record to block that login.

@@ -544,6 +544,17 @@ label.btn { cursor: pointer; }
 .side-link.is-active { color: #fff; background: var(--accent-soft); }
 .side-link.is-active svg { color: var(--accent-2); }
 
+/* Red dot on the Tickets link: a newer staff reply is in an own ticket. */
+.side-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #fb7185;
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.18);
+}
+
 .side-foot {
   display: flex;
   flex-direction: column;
@@ -752,7 +763,8 @@ label.btn { cursor: pointer; }
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.pass-copy:hover { background: rgba(255, 255, 255, 0.06); }
+.pass-copy:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.pass-copy:disabled { opacity: 0.55; cursor: default; }
 .pass-copy.copied { background: var(--ok); border-color: var(--ok); color: #052e1f; }
 .pass-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pass-hex {
@@ -866,6 +878,21 @@ label.btn { cursor: pointer; }
 .tickets-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
 .ticket-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; padding-right: 2px; }
+
+.ticket-search {
+  width: 100%;
+  margin: 0 0 10px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 8px 12px;
+  outline: none;
+}
+.ticket-search:focus { border-color: var(--accent-line); }
+.ticket-search::placeholder { color: var(--muted); }
 
 .ticket-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .filter-chip {
@@ -1146,7 +1173,63 @@ button.event-person:hover { border-color: var(--accent-line); }
   100% { box-shadow: 0 0 0 rgba(251, 146, 60, 0); }
 }
 
+/* ---------- Streak reminder note on Overview ---------- */
+.streak-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  border-radius: 12px;
+  background: rgba(251, 146, 60, 0.08);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+.streak-reminder-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #fb923c; }
+.streak-reminder-text { flex: 1 1 220px; min-width: 0; }
+.streak-reminder .btn { flex: none; }
+
 /* ---------- Leaderboard (members by worth and streak) ---------- */
+.sec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.season-history-wrap { margin-top: 22px; }
+.season-history-title { margin: 0 0 10px; font-size: 1.02rem; font-weight: 700; letter-spacing: -0.01em; }
+.season-history { display: flex; flex-direction: column; gap: 10px; }
+.season-history .empty { margin: 0; }
+.season-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.season-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; }
+.season-card-head strong { font-size: 0.96rem; font-weight: 700; }
+.season-card-meta { color: var(--muted); font-size: 0.78rem; }
+.season-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.season-col-title {
+  margin: 0 0 6px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.season-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.season-top-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 0.84rem; }
+.season-top-name { min-width: 0; overflow-wrap: anywhere; }
+.season-top-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+.season-top-val .coin-icon { width: 14px; height: 14px; }
+
 .lb-tabs {
   display: inline-flex;
   gap: 2px;
@@ -2042,6 +2125,11 @@ button.event-person:hover { border-color: var(--accent-line); }
   .side-user h1 { font-size: 0.94rem; }
   .avatar { width: 40px; height: 40px; font-size: 0.92rem; }
   .avatar-lg { width: 70px; height: 70px; font-size: 1.45rem; }
+}
+
+/* Leaderboard season history on small phones: one column. */
+@media (max-width: 600px) {
+  .season-cols { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Respect users who ask for less motion */
