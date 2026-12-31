@@ -1,5 +1,7 @@
 name: Apply site update
 
+# Temporary workflow (run 2): applies the site update patch.
+
 on:
   push:
     branches: [main]
