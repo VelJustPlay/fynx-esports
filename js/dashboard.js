@@ -3295,9 +3295,10 @@ $("eventForm").addEventListener("submit", async (e) => {
   }
 });
 
-/* ---------- Clubs: join a club, leagues, race sheet, driver record and FYNX+ ---------- */
+/* ---------- Clubs: join a club, events, schedule, record and FYNX+ ---------- */
 // A club has a public card (name, game, short line) and a private page for its members.
-// The Owner and Admin approve join applications, add leagues, seat drivers and add results.
+// The global Owner assigns one club owner per club. The club owner, global Owner and Admin
+// edit the club settings, approve applications, add events, seat members and add results.
 // FYNX+ costs 500 coins for the season. The balance is worth minus spent.
 const FYNXPLUS_PRICE = 500;
 
@@ -3315,6 +3316,7 @@ let clubView = "list"; // "list" | "mine" | "manage"
 let clubMineId = null;
 let clubManageId = null;
 const clubUi = { newClub: false, applyId: null, leagueApplyId: null, newLeague: false, newResult: false };
+let clubBuilder = null; // Unsaved club settings while the club builder is open.
 
 function normalizeSpent(value) {
   const n = Math.floor(Number(value));
@@ -3342,6 +3344,39 @@ function clubById(id) {
 function clubName(clubId) {
   const c = clubById(clubId);
   return c ? (c.name || "Club") : "";
+}
+
+function isGlobalOwner() {
+  return profile.role === "owner";
+}
+
+// Who can manage a club: global Owner/Admin, or the club owner picked by the global Owner.
+function canManageClub(c) {
+  if (canManageRoles) return true;
+  return !!c && !!currentUser && !!c.ownerId && c.ownerId === currentUser.uid;
+}
+
+// The club builder saves its lists as small arrays on the club document.
+function clubQuestions(club) {
+  const q = club && Array.isArray(club.questions) ? club.questions : [];
+  return q.map((x) => (typeof x === "string" ? x : (x && x.q) || "")).map((x) => String(x).trim()).filter(Boolean).slice(0, 8);
+}
+
+function clubSections(club) {
+  const s = club && Array.isArray(club.sections) ? club.sections : [];
+  return s.filter((x) => x && (x.title || x.body)).slice(0, 20);
+}
+
+// Only https links become buttons.
+function safeLink(url) {
+  const u = String(url || "").trim();
+  return /^https:\/\/[^\s]+$/i.test(u) ? u : "";
+}
+
+function memberName(uid) {
+  if (!uid) return "";
+  const u = membersCache.find((m) => m.id === uid);
+  return u ? (u.displayName || "Member") : "";
 }
 
 function myClubIds() {
@@ -3450,13 +3485,13 @@ async function loadClubData(clubId) {
     getDocs(collection(db, "clubs", clubId, "members")),
     getDocs(collection(db, "clubs", clubId, "leagues")),
     getDocs(collection(db, "clubs", clubId, "results")),
-    canManageRoles ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] })
+    canManageClub(clubById(clubId)) ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] })
   ]);
   clubMembers[clubId] = snaps[0].docs.map((d) => ({ id: d.id, ...d.data() }));
   clubLeagues[clubId] = snaps[1].docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => {
-      const am = tsMillis(a.nextRaceAt) || Number.MAX_SAFE_INTEGER;
-      const bm = tsMillis(b.nextRaceAt) || Number.MAX_SAFE_INTEGER;
+      const am = tsMillis(a.nextAt) || Number.MAX_SAFE_INTEGER;
+      const bm = tsMillis(b.nextAt) || Number.MAX_SAFE_INTEGER;
       return am - bm || String(a.name || "").localeCompare(String(b.name || ""));
     });
   clubResults[clubId] = snaps[2].docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -3517,7 +3552,7 @@ function renderClubs() {
     renderClubPage(root, id, false);
     return;
   }
-  if (clubView === "manage" && canManageRoles && clubById(clubManageId)) {
+  if (clubView === "manage" && canManageClub(clubById(clubManageId))) {
     renderClubPage(root, clubManageId, true);
     return;
   }
@@ -3531,7 +3566,7 @@ function renderClubList(root) {
     btn.type = "button";
     btn.addEventListener("click", () => { clubUi.newClub = !clubUi.newClub; renderClubs(); });
     top.appendChild(btn);
-    if (!clubsData.length) top.appendChild(el("span", "hint", "Create your first club, for example Racing."));
+    if (!clubsData.length) top.appendChild(el("span", "hint", "Create your first club. In Manage, the global Owner sets the club owner."));
     root.appendChild(top);
     if (clubUi.newClub) root.appendChild(buildClubForm());
   }
@@ -3688,6 +3723,12 @@ function buildClubForm() {
         tagline: t,
         icon: ic,
         logo: logoData,
+        discordUrl: "",
+        applyIntro: "",
+        applyOpen: true,
+        questions: [],
+        sections: [],
+        ownerId: "",
         createdAt: serverTimestamp(),
         createdBy: currentUser.uid
       });
@@ -3764,6 +3805,8 @@ function buildClubCard(c) {
       }
     });
     actions.appendChild(cancel);
+  } else if (c.applyOpen === false) {
+    actions.appendChild(el("span", "hint", "Applications are closed."));
   } else if (profile.role === "team") {
     const apply = el("button", "btn btn-primary btn-sm", "Apply to join");
     apply.type = "button";
@@ -3773,7 +3816,7 @@ function buildClubCard(c) {
     actions.appendChild(el("span", "hint", "Needs the Team role to join."));
   }
 
-  if (canManageRoles) {
+  if (canManageClub(c)) {
     const manage = el("button", "btn btn-ghost btn-sm", "Manage");
     manage.type = "button";
     manage.addEventListener("click", async () => {
@@ -3786,14 +3829,25 @@ function buildClubCard(c) {
   }
   card.appendChild(actions);
 
-  if (!member && !applied && profile.role === "team" && clubUi.applyId === c.id) {
+  if (!member && !applied && profile.role === "team" && c.applyOpen !== false && clubUi.applyId === c.id) {
     const form = el("form", "club-form");
     form.noValidate = true;
+    if (c.applyIntro) form.appendChild(el("p", "club-form-intro", c.applyIntro));
+    const qInputs = [];
+    for (const q of clubQuestions(c)) {
+      const qf = el("div", "field");
+      qf.appendChild(el("label", "", q));
+      const qi = document.createElement("input");
+      qi.type = "text"; qi.maxLength = 200;
+      qf.appendChild(qi);
+      form.appendChild(qf);
+      qInputs.push({ q: q, input: qi });
+    }
     const field = el("div", "field");
-    field.appendChild(el("label", "", "Why do you want to join? (optional)"));
+    field.appendChild(el("label", "", "Message (optional)"));
     const note = document.createElement("textarea");
-    note.maxLength = 200;
-    note.placeholder = "Short note for the Owner or Admin";
+    note.maxLength = 300;
+    note.placeholder = "Short note for the club owner";
     field.appendChild(note);
     form.appendChild(field);
     const msg = el("p", "form-msg");
@@ -3807,13 +3861,20 @@ function buildClubCard(c) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = note.value.trim();
-      if (text.length > 200) return showMsg(msg, "The note is too long.", "error");
+      if (text.length > 300) return showMsg(msg, "The note is too long.", "error");
+      const answers = [];
+      for (const item of qInputs) {
+        const a = item.input.value.trim();
+        if (a.length > 200) return showMsg(msg, "An answer is too long. Keep it short.", "error");
+        if (a) answers.push({ q: item.q, a: a });
+      }
       send.disabled = true;
       try {
         await setDoc(doc(db, "clubs", c.id, "applications", currentUser.uid), {
           uid: currentUser.uid,
           displayName: profile.displayName || "Member",
           note: text,
+          answers: answers,
           createdAt: serverTimestamp()
         });
         clubUi.applyId = null;
@@ -3842,7 +3903,7 @@ function renderClubPage(root, clubId, manage) {
   backBtn.type = "button";
   backBtn.addEventListener("click", () => { clubView = "list"; renderClubs(); });
   back.appendChild(backBtn);
-  if (manage) back.appendChild(el("span", "badge badge-role-admin", "Owner / Admin view"));
+  if (manage) back.appendChild(el("span", "badge badge-role-admin", canManageRoles ? "Manage view" : "Club owner view"));
   root.appendChild(back);
 
   const hero = el("div", "club-hero");
@@ -3851,7 +3912,7 @@ function renderClubPage(root, clubId, manage) {
   heroText.appendChild(el("h3", "club-hero-name", club.name || "Club"));
   const heroMeta = el("div", "club-meta-row");
   if (club.game) heroMeta.appendChild(el("span", "badge badge-event", club.game));
-  if (manage) heroMeta.appendChild(el("span", "count-badge", "Manage"));
+  if (club.ownerId) heroMeta.appendChild(el("span", "badge badge-role-admin", "Club owner: " + (memberName(club.ownerId) || "assigned")));
   heroText.appendChild(heroMeta);
   if (club.tagline) heroText.appendChild(el("p", "club-tagline", club.tagline));
   hero.appendChild(heroText);
@@ -3881,12 +3942,34 @@ function renderClubPage(root, clubId, manage) {
     return;
   }
 
+  // Discord button: the club owner sets the invite link in the club builder.
+  const discord = safeLink(club.discordUrl);
+  if (discord) {
+    const bar = el("div", "club-bar");
+    const a = document.createElement("a");
+    a.className = "btn btn-primary btn-sm club-discord";
+    a.href = discord;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = "Join the Discord server";
+    bar.appendChild(a);
+    root.appendChild(bar);
+  }
+
+  // Custom blocks from the club builder, in the order the club owner saved them.
+  for (const s of clubSections(club)) {
+    const block = el("section", "panel club-panel club-block");
+    if (s.title) block.appendChild(el("h3", "club-panel-title", s.title));
+    if (s.body) block.appendChild(el("p", "club-section-body", s.body));
+    root.appendChild(block);
+  }
+
   if (isFynxPlus(profile)) renderPlusActive(root, clubId);
   else renderPlusPromo(root);
 
   renderClubLeagues(root, clubId);
 
-  if (canManageRoles) {
+  if (canManageClub(club)) {
     const bar = el("div", "club-bar");
     const mng = el("button", "btn btn-ghost btn-sm", "Manage this club");
     mng.type = "button";
@@ -3910,9 +3993,9 @@ function renderPlusPromo(root) {
   card.appendChild(el("p", "fyplus-sub", "For this season. One payment in coins, no weekly fee. Ends when the Owner starts a new season."));
   const list = el("ul", "fyplus-list");
   for (const t of [
-    "Race sheet: your leagues, car, time and teammates in one card, with an Add to calendar button.",
-    "Available list: a gold mark when you are free to drive.",
-    "Driver record: races, podiums, best finish and coins earned.",
+    "Schedule: your events with date, time and team members in one card, with an Add to calendar button.",
+    "Available list: a gold mark when you are free to take part.",
+    "Record: events, top 3 finishes, best finish and coins earned.",
     "FYNX+ tag next to your name in the member list and the leaderboard."
   ]) list.appendChild(el("li", "", t));
   card.appendChild(list);
@@ -3927,7 +4010,7 @@ function renderPlusPromo(root) {
   card.appendChild(priceRow);
   const enough = coinBalance() >= FYNXPLUS_PRICE;
   if (!enough) {
-    card.appendChild(el("p", "hint", "You need " + formatWorth(FYNXPLUS_PRICE - coinBalance()) + " more coins. You get coins from race results."));
+    card.appendChild(el("p", "hint", "You need " + formatWorth(FYNXPLUS_PRICE - coinBalance()) + " more coins. You get coins from club results."));
   }
   const btn = el("button", "btn btn-primary fyplus-buy", "Get FYNX+ for " + formatWorth(FYNXPLUS_PRICE) + " coins");
   btn.type = "button";
@@ -3973,46 +4056,46 @@ async function buyFynxPlus(btn) {
 }
 
 function renderPlusActive(root, clubId) {
-  const leagues = clubLeagues[clubId] || [];
+  const events = clubLeagues[clubId] || [];
   const apps = clubApplicants[clubId] || {};
   const myResults = (clubResults[clubId] || []).filter((r) => r.driverId === currentUser.uid);
 
-  // Race sheet: leagues where the Owner or an Admin seated this member.
+  // Schedule: events where the club owner, global Owner or Admin seated this member.
   const sheet = el("section", "panel club-panel");
   const head = el("div", "club-panel-head");
-  head.appendChild(el("h3", "club-panel-title", "Race sheet"));
+  head.appendChild(el("h3", "club-panel-title", "Schedule"));
   head.appendChild(fyPlusTag());
   sheet.appendChild(head);
-  sheet.appendChild(el("p", "club-panel-sub", "Where and when you drive. The Owner or an Admin seats the drivers."));
+  sheet.appendChild(el("p", "club-panel-sub", "Events where you are seated. The club owner picks the members."));
   const seats = [];
-  for (const l of leagues) {
-    const list = apps[l.id] || [];
+  for (const ev of events) {
+    const list = apps[ev.id] || [];
     const me = list.find((a) => a.uid === currentUser.uid);
-    if (me && me.seated) seats.push({ league: l, me: me, mates: list.filter((a) => a.seated && a.uid !== currentUser.uid) });
+    if (me && me.seated) seats.push({ event: ev, me: me, mates: list.filter((a) => a.seated && a.uid !== currentUser.uid) });
   }
   if (!seats.length) {
-    sheet.appendChild(el("p", "empty", "No race seat yet. Press I'm interested on a league below. The Owner or an Admin picks the drivers."));
+    sheet.appendChild(el("p", "empty", "No seat yet. Press I'm interested on an event below. The club owner picks the members."));
   } else {
     for (const s of seats) {
       const row = el("article", "race-sheet-row");
       const top = el("div", "race-sheet-top");
-      top.appendChild(el("strong", "race-sheet-league", s.league.name || "League"));
-      const when = tsMillis(s.league.nextRaceAt);
+      top.appendChild(el("strong", "race-sheet-league", s.event.name || "Event"));
+      const when = tsMillis(s.event.nextAt);
       if (when) top.appendChild(el("span", "race-sheet-time", formatFullDate(when)));
       row.appendChild(top);
-      const mates = s.mates.map((m) => m.displayName || "Driver");
-      const drivers = [profile.displayName || "You"].concat(mates).join(", ");
+      const mates = s.mates.map((m) => m.displayName || "Member");
+      const team = [profile.displayName || "You"].concat(mates).join(", ");
       const meta = el("div", "race-sheet-meta");
-      meta.appendChild(el("span", "", "Car: " + (s.league.car || s.me.car || "not set")));
-      meta.appendChild(el("span", "", "Drivers: " + drivers));
+      meta.appendChild(el("span", "", "Members: " + team));
+      if (s.event.info) meta.appendChild(el("span", "", s.event.info));
       row.appendChild(meta);
       if (when) {
         const ics = el("button", "btn btn-ghost btn-sm", "Add to calendar");
         ics.type = "button";
         ics.addEventListener("click", () => downloadIcs(
-          (clubName(clubId) ? clubName(clubId) + " — " : "") + (s.league.name || "Race"),
+          (clubName(clubId) ? clubName(clubId) + " — " : "") + (s.event.name || "Event"),
           when,
-          "Car: " + (s.league.car || s.me.car || "not set") + ". Drivers: " + drivers + "."
+          "Members: " + team + "." + (s.event.info ? " " + s.event.info : "")
         ));
         row.appendChild(ics);
       }
@@ -4021,26 +4104,26 @@ function renderPlusActive(root, clubId) {
   }
   root.appendChild(sheet);
 
-  // Driver record: results the Owner or an Admin added for this member.
+  // Record: results the club owner, global Owner or Admin added for this member.
   const rec = el("section", "panel club-panel");
   const rhead = el("div", "club-panel-head");
-  rhead.appendChild(el("h3", "club-panel-title", "Driver record"));
+  rhead.appendChild(el("h3", "club-panel-title", "Record"));
   rhead.appendChild(fyPlusTag());
   rec.appendChild(rhead);
-  rec.appendChild(el("p", "club-panel-sub", "Your results, added by the Owner or an Admin after each league race."));
-  let podiums = 0;
+  rec.appendChild(el("p", "club-panel-sub", "Your results, added by the club owner after an event."));
+  let top3 = 0;
   let best = 0;
   let coins = 0;
   for (const r of myResults) {
     const p = Number(r.place) || 0;
-    if (p >= 1 && p <= 3) podiums++;
+    if (p >= 1 && p <= 3) top3++;
     if (p > 0 && (best === 0 || p < best)) best = p;
     coins += Math.max(0, Number(r.coins) || 0);
   }
   const stats = el("div", "club-stats");
   const statItems = [
-    ["Races", String(myResults.length)],
-    ["Podiums", String(podiums)],
+    ["Events", String(myResults.length)],
+    ["Top 3", String(top3)],
     ["Best finish", best ? ordinal(best) : "—"],
     ["Coins earned", formatWorth(coins)]
   ];
@@ -4055,7 +4138,7 @@ function renderPlusActive(root, clubId) {
     const recent = el("div", "club-result-list");
     for (const r of myResults.slice(0, 6)) {
       const row = el("div", "club-result-row");
-      row.appendChild(el("span", "club-result-league", r.leagueName || "League"));
+      row.appendChild(el("span", "club-result-league", r.leagueName || "Event"));
       row.appendChild(el("span", "club-result-place", ordinal(Number(r.place) || 0)));
       row.appendChild(el("span", "club-result-coins", "+" + formatWorth(Number(r.coins) || 0) + " coins"));
       const d = tsMillis(r.racedAt);
@@ -4069,11 +4152,11 @@ function renderPlusActive(root, clubId) {
 
 function renderClubLeagues(root, clubId) {
   const panel = el("section", "panel club-panel");
-  panel.appendChild(el("h3", "club-panel-title", "Leagues"));
-  panel.appendChild(el("p", "club-panel-sub", "Leagues the club enters. Press I'm interested to tell the Owner you want to drive. Press I'm free to say you can drive in the next race."));
+  panel.appendChild(el("h3", "club-panel-title", "Events & lobbies"));
+  panel.appendChild(el("p", "club-panel-sub", "Leagues, lobbies, sessions or meetings of this club. Press I'm interested to tell the club owner you want to take part. Press I'm free to say you can join."));
   const leagues = clubLeagues[clubId] || [];
   if (!leagues.length) {
-    panel.appendChild(el("p", "empty", "No leagues yet. The Owner or an Admin adds leagues here."));
+    panel.appendChild(el("p", "empty", "No events yet. The club owner adds events and lobbies here."));
   }
   const apps = clubApplicants[clubId] || {};
   for (const l of leagues) {
@@ -4081,15 +4164,14 @@ function renderClubLeagues(root, clubId) {
     const mineApp = list.find((a) => a.uid === currentUser.uid);
     const card = el("article", "club-league");
     const top = el("div", "club-league-top");
-    top.appendChild(el("strong", "club-league-name", l.name || "League"));
-    if (l.car) top.appendChild(el("span", "badge badge-event", l.car));
-    const when = tsMillis(l.nextRaceAt);
+    top.appendChild(el("strong", "club-league-name", l.name || "Event"));
+    const when = tsMillis(l.nextAt);
     if (when) top.appendChild(el("span", "club-league-time", formatFullDate(when)));
     card.appendChild(top);
     if (l.info) card.appendChild(el("p", "club-league-info", l.info));
 
-    const seated = list.filter((a) => a.seated).map((a) => a.displayName || "Driver");
-    const interested = list.filter((a) => !a.seated).map((a) => a.displayName || "Driver");
+    const seated = list.filter((a) => a.seated).map((a) => a.displayName || "Member");
+    const interested = list.filter((a) => !a.seated).map((a) => a.displayName || "Member");
     if (seated.length || interested.length) {
       const who = el("div", "club-league-people");
       if (seated.length) who.appendChild(el("span", "club-people-line", "Seated: " + seated.join(", ")));
@@ -4119,11 +4201,11 @@ function renderClubLeagues(root, clubId) {
       const out = el("button", "btn btn-danger btn-sm", "Withdraw");
       out.type = "button";
       out.addEventListener("click", async () => {
-        if (!window.confirm("Withdraw from \"" + (l.name || "this league") + "\"?")) return;
+        if (!window.confirm("Withdraw from \"" + (l.name || "this event") + "\"?")) return;
         out.disabled = true;
         try {
           await deleteDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", currentUser.uid));
-          toast("You withdrew from the league.");
+          toast("You withdrew from the event.");
           await loadClubData(clubId);
           renderClubs();
         } catch (err) {
@@ -4136,20 +4218,12 @@ function renderClubLeagues(root, clubId) {
     } else if (clubUi.leagueApplyId === l.id) {
       const form = el("form", "club-form club-inline");
       form.noValidate = true;
-      const row = el("div", "club-form-row");
-      const carField = el("div", "field");
-      carField.appendChild(el("label", "", "Car / number (optional)"));
-      const car = document.createElement("input");
-      car.type = "text"; car.maxLength = 40; car.placeholder = "For example: RX-7, #07";
-      carField.appendChild(car);
-      row.appendChild(carField);
       const noteField = el("div", "field");
       noteField.appendChild(el("label", "", "Short note (optional)"));
       const note = document.createElement("input");
-      note.type = "text"; note.maxLength = 120; note.placeholder = "For the Owner";
+      note.type = "text"; note.maxLength = 200; note.placeholder = "For the club owner";
       noteField.appendChild(note);
-      row.appendChild(noteField);
-      form.appendChild(row);
+      form.appendChild(noteField);
       const msg = el("p", "form-msg");
       msg.setAttribute("role", "alert");
       form.appendChild(msg);
@@ -4169,14 +4243,13 @@ function renderClubLeagues(root, clubId) {
           await setDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", currentUser.uid), {
             uid: currentUser.uid,
             displayName: profile.displayName || "Member",
-            car: car.value.trim(),
             note: note.value.trim(),
             ready: false,
             seated: false,
             createdAt: serverTimestamp()
           });
           clubUi.leagueApplyId = null;
-          toast("You are interested. The Owner or an Admin picks the drivers.");
+          toast("You are interested. The club owner picks the members.");
           await loadClubData(clubId);
           renderClubs();
         } catch (err) {
@@ -4199,10 +4272,17 @@ function renderClubLeagues(root, clubId) {
 }
 
 function renderClubManagePanels(root, clubId) {
+  const club = clubById(clubId);
   const members = clubMembers[clubId] || [];
   const apps = clubApplications[clubId] || [];
   const leagues = clubLeagues[clubId] || [];
   const results = clubResults[clubId] || [];
+
+  // Club builder: the club owner, global Owner and Admin edit the club page.
+  if (club && canManageClub(club)) renderClubBuilder(root, club);
+
+  // Club owner: only the global Owner picks the member who manages this club.
+  if (club && isGlobalOwner()) renderClubOwnerPanel(root, club);
 
   // Join applications: approve adds the member, reject removes the request.
   const appPanel = el("section", "panel club-panel");
@@ -4224,6 +4304,12 @@ function renderClubManagePanels(root, clubId) {
     const when = tsMillis(a.createdAt);
     txt.appendChild(el("span", "club-applicant-sub", (mem ? roleInfo(mem.role).badge + " · " : "") + "Applied " + (when ? formatShortDate(when) : "recently")));
     if (a.note) txt.appendChild(el("p", "club-applicant-note", a.note));
+    if (Array.isArray(a.answers)) {
+      for (const ans of a.answers) {
+        if (!ans || !ans.q) continue;
+        txt.appendChild(el("p", "club-applicant-note", ans.q + ": " + (ans.a || "")));
+      }
+    }
     who.appendChild(txt);
     row.appendChild(who);
     const btns = el("div", "club-actions");
@@ -4309,42 +4395,41 @@ function renderClubManagePanels(root, clubId) {
   memPanel.appendChild(memList);
   root.appendChild(memPanel);
 
-  // Leagues and drivers.
+  // Events: leagues, lobbies, sessions or meetings.
   const leaguePanel = el("section", "panel club-panel");
   const lhead = el("div", "club-panel-head");
-  lhead.appendChild(el("h3", "club-panel-title", "Leagues"));
-  const addL = el("button", "btn btn-ghost btn-sm", clubUi.newLeague ? "Close form" : "Add league");
+  lhead.appendChild(el("h3", "club-panel-title", "Events & lobbies"));
+  const addL = el("button", "btn btn-ghost btn-sm", clubUi.newLeague ? "Close form" : "Add event");
   addL.type = "button";
   addL.addEventListener("click", () => { clubUi.newLeague = !clubUi.newLeague; renderClubs(); });
   lhead.appendChild(addL);
   leaguePanel.appendChild(lhead);
-  leaguePanel.appendChild(el("p", "club-panel-sub", "Leagues the club enters. Club members press I'm interested. Seat the drivers you choose. Seated drivers see it in the race sheet."));
+  leaguePanel.appendChild(el("p", "club-panel-sub", "Leagues, lobbies, sessions or meetings. Club members press I'm interested. Seat the members you choose. Seated members see the event in their schedule."));
   if (clubUi.newLeague) leaguePanel.appendChild(buildLeagueForm(clubId));
-  if (!leagues.length) leaguePanel.appendChild(el("p", "empty", "No leagues yet."));
+  if (!leagues.length) leaguePanel.appendChild(el("p", "empty", "No events yet."));
   const appLists = clubApplicants[clubId] || {};
   for (const l of leagues) {
     const card = el("article", "club-league");
     const top = el("div", "club-league-top");
-    top.appendChild(el("strong", "club-league-name", l.name || "League"));
-    if (l.car) top.appendChild(el("span", "badge badge-event", l.car));
-    const when = tsMillis(l.nextRaceAt);
+    top.appendChild(el("strong", "club-league-name", l.name || "Event"));
+    const when = tsMillis(l.nextAt);
     if (when) top.appendChild(el("span", "club-league-time", formatFullDate(when)));
-    const del = el("button", "chat-link danger", "Delete league");
+    const del = el("button", "chat-link danger", "Delete event");
     del.type = "button";
     del.addEventListener("click", async () => {
-      if (!window.confirm("Delete the league \"" + (l.name || "League") + "\"? Applicants for it go too.")) return;
+      if (!window.confirm("Delete the event \"" + (l.name || "Event") + "\"? Members who asked to take part go too.")) return;
       del.disabled = true;
       try {
         const aSnap = await getDocs(collection(db, "clubs", clubId, "leagues", l.id, "applicants"));
         for (const a of aSnap.docs) await deleteDoc(a.ref);
         await deleteDoc(doc(db, "clubs", clubId, "leagues", l.id));
-        toast("League deleted.");
+        toast("Event deleted.");
         await loadClubData(clubId);
         renderClubs();
       } catch (err) {
         console.error(err);
         del.disabled = false;
-        toast("Could not delete the league. Try again.");
+        toast("Could not delete the event. Try again.");
       }
     });
     top.appendChild(del);
@@ -4358,19 +4443,16 @@ function renderClubManagePanels(root, clubId) {
       const row = el("div", "club-applicant" + (a.ready && plus ? " ready-gold" : ""));
       const who = el("div", "club-applicant-who");
       const av = el("div", "avatar");
-      renderAvatar(av, (u && u.avatar) || "", a.displayName || "Driver");
+      renderAvatar(av, (u && u.avatar) || "", a.displayName || "Member");
       who.appendChild(av);
       const txt = el("div", "club-applicant-text");
       const nameLine = el("div", "club-name-line");
-      nameLine.appendChild(el("strong", "", a.displayName || "Driver"));
+      nameLine.appendChild(el("strong", "", a.displayName || "Member"));
       if (plus) nameLine.appendChild(fyPlusTag());
       if (a.ready) nameLine.appendChild(el("span", "badge badge-role-team", "Free"));
       if (a.seated) nameLine.appendChild(el("span", "badge fyplus-badge-sm", "Seated"));
       txt.appendChild(nameLine);
-      const bits = [];
-      if (a.car) bits.push("Car: " + a.car);
-      if (a.note) bits.push(a.note);
-      if (bits.length) txt.appendChild(el("p", "club-applicant-note", bits.join(" · ")));
+      if (a.note) txt.appendChild(el("p", "club-applicant-note", a.note));
       who.appendChild(txt);
       row.appendChild(who);
       const btns = el("div", "club-actions");
@@ -4380,7 +4462,7 @@ function renderClubManagePanels(root, clubId) {
         seat.disabled = true;
         try {
           await updateDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", a.id), { seated: !a.seated });
-          toast(a.seated ? "Driver unseated." : "Driver seated.");
+          toast(a.seated ? "Member unseated." : "Member seated.");
           await loadClubData(clubId);
           renderClubs();
         } catch (err) {
@@ -4393,7 +4475,7 @@ function renderClubManagePanels(root, clubId) {
       const rm = el("button", "btn btn-danger btn-sm", "Remove");
       rm.type = "button";
       rm.addEventListener("click", async () => {
-        if (!window.confirm("Remove " + (a.displayName || "this driver") + " from this league?")) return;
+        if (!window.confirm("Remove " + (a.displayName || "this member") + " from this event?")) return;
         rm.disabled = true;
         try {
           await deleteDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", a.id));
@@ -4402,7 +4484,7 @@ function renderClubManagePanels(root, clubId) {
         } catch (err) {
           console.error(err);
           rm.disabled = false;
-          toast("Could not remove the driver. Try again.");
+          toast("Could not remove the member. Try again.");
         }
       });
       btns.appendChild(rm);
@@ -4413,24 +4495,24 @@ function renderClubManagePanels(root, clubId) {
   }
   root.appendChild(leaguePanel);
 
-  // Race results: fill the driver record.
+  // Results: fill the member record.
   const resPanel = el("section", "panel club-panel");
   const rhead = el("div", "club-panel-head");
-  rhead.appendChild(el("h3", "club-panel-title", "Race results"));
+  rhead.appendChild(el("h3", "club-panel-title", "Results"));
   const addR = el("button", "btn btn-ghost btn-sm", clubUi.newResult ? "Close form" : "Add result");
   addR.type = "button";
   addR.addEventListener("click", () => { clubUi.newResult = !clubUi.newResult; renderClubs(); });
   rhead.appendChild(addR);
   resPanel.appendChild(rhead);
-  resPanel.appendChild(el("p", "club-panel-sub", "Add the finish place and the coins for each driver after a race. These numbers fill the driver record."));
+  resPanel.appendChild(el("p", "club-panel-sub", "Add the finish place and the coins for each member after an event. These numbers fill the member record."));
   if (clubUi.newResult) resPanel.appendChild(buildResultForm(clubId));
   if (!results.length) resPanel.appendChild(el("p", "empty", "No results yet."));
   else {
     const listBox = el("div", "club-result-list");
     for (const r of results) {
       const row = el("div", "club-result-row");
-      row.appendChild(el("span", "club-result-league", r.leagueName || "League"));
-      row.appendChild(el("span", "club-result-driver", r.driverName || "Driver"));
+      row.appendChild(el("span", "club-result-league", r.leagueName || "Event"));
+      row.appendChild(el("span", "club-result-driver", r.driverName || "Member"));
       row.appendChild(el("span", "club-result-place", ordinal(Number(r.place) || 0)));
       row.appendChild(el("span", "club-result-coins", "+" + formatWorth(Number(r.coins) || 0) + " coins"));
       const del = el("button", "chat-link danger", "Delete");
@@ -4457,33 +4539,321 @@ function renderClubManagePanels(root, clubId) {
   root.appendChild(resPanel);
 }
 
+/* ----- Club builder: the club owner edits the club page ----- */
+function builderFromClub(club) {
+  return {
+    name: club.name || "",
+    game: club.game || "",
+    tagline: club.tagline || "",
+    icon: club.icon || "🏁",
+    logo: club.logo || "",
+    discordUrl: club.discordUrl || "",
+    applyIntro: club.applyIntro || "",
+    applyOpen: club.applyOpen !== false,
+    questions: clubQuestions(club),
+    sections: clubSections(club).map((s) => ({ title: s.title || "", body: s.body || "" }))
+  };
+}
+
+function renderClubBuilder(root, club) {
+  const open = clubBuilder && clubBuilder.clubId === club.id;
+  const panel = el("section", "panel club-panel");
+  const head = el("div", "club-panel-head");
+  head.appendChild(el("h3", "club-panel-title", "Club builder"));
+  const toggle = el("button", "btn btn-ghost btn-sm", open ? "Close builder" : "Open builder");
+  toggle.type = "button";
+  toggle.addEventListener("click", () => {
+    clubBuilder = open ? null : { clubId: club.id, data: builderFromClub(club) };
+    renderClubs();
+  });
+  head.appendChild(toggle);
+  panel.appendChild(head);
+  panel.appendChild(el("p", "club-panel-sub", "Edit the club info, the Discord invite, the join questions and the blocks on the club page. Only the club owner, the global Owner and Admin see this."));
+  if (open) panel.appendChild(buildBuilderForm(club, clubBuilder.data));
+  root.appendChild(panel);
+}
+
+function buildBuilderForm(club, data) {
+  const form = el("form", "club-form club-builder");
+  form.noValidate = true;
+  const txtField = (label, key, maxLen, placeholder) => {
+    const f = el("div", "field");
+    f.appendChild(el("label", "", label));
+    const inp = document.createElement("input");
+    inp.type = "text"; inp.maxLength = maxLen; inp.value = data[key] || ""; inp.placeholder = placeholder || "";
+    inp.addEventListener("input", () => { data[key] = inp.value; });
+    f.appendChild(inp);
+    return f;
+  };
+  form.appendChild(txtField("Club name", "name", 40, "Club name"));
+  const row1 = el("div", "club-form-row");
+  row1.appendChild(txtField("Game", "game", 40, "For example: Roblox racing"));
+  row1.appendChild(txtField("Icon (one emoji)", "icon", 8, "🏁"));
+  form.appendChild(row1);
+  form.appendChild(txtField("Short line", "tagline", 120, "What the club does"));
+  form.appendChild(txtField("Discord invite link", "discordUrl", 200, "https://discord.gg/your-server"));
+
+  // Logo
+  const logoField = el("div", "field");
+  logoField.appendChild(el("label", "", "Logo"));
+  const logoRow = el("div", "club-logo-row");
+  const preview = el("div", "club-logo-preview" + (data.logo ? "" : " hidden"));
+  const logoImg = document.createElement("img");
+  logoImg.alt = "Club logo";
+  if (data.logo) logoImg.src = data.logo;
+  preview.appendChild(logoImg);
+  logoRow.appendChild(preview);
+  const logoBtns = el("div", "club-actions");
+  const logoInput = document.createElement("input");
+  logoInput.type = "file"; logoInput.accept = "image/png,image/jpeg,image/webp"; logoInput.className = "club-logo-input"; logoInput.id = "clubBuilderLogo";
+  const logoPick = el("label", "btn btn-ghost btn-sm", "Choose logo");
+  logoPick.setAttribute("for", "clubBuilderLogo");
+  const logoRemove = el("button", "btn btn-ghost btn-sm" + (data.logo ? "" : " hidden"), "Remove logo");
+  logoRemove.type = "button";
+  logoBtns.appendChild(logoPick);
+  logoBtns.appendChild(logoRemove);
+  logoRow.appendChild(logoBtns);
+  logoRow.appendChild(logoInput);
+  logoField.appendChild(logoRow);
+  form.appendChild(logoField);
+  const msg = el("p", "form-msg");
+  msg.setAttribute("role", "alert");
+  logoInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return showMsg(msg, "Choose an image file (PNG or JPG).", "error");
+    if (file.size > 6 * 1024 * 1024) return showMsg(msg, "The logo is too big. Use a file below 6 MB.", "error");
+    try {
+      showMsg(msg, "Adding logo...", "info");
+      const dataUrl = await compressClubLogo(file);
+      if (dataUrl.length > 240000) return showMsg(msg, "The logo is too big. Choose a smaller one.", "error");
+      data.logo = dataUrl;
+      logoImg.src = dataUrl;
+      preview.classList.remove("hidden");
+      logoRemove.classList.remove("hidden");
+      showMsg(msg, "", "");
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not read the logo. Try again.", "error");
+    }
+  });
+  logoRemove.addEventListener("click", () => {
+    data.logo = "";
+    logoInput.value = "";
+    logoImg.removeAttribute("src");
+    preview.classList.add("hidden");
+    logoRemove.classList.add("hidden");
+  });
+
+  // Join application: intro text, open/closed switch and own questions.
+  form.appendChild(el("h4", "builder-sub", "Join application"));
+  const introField = el("div", "field");
+  introField.appendChild(el("label", "", "Text above the application (optional)"));
+  const intro = document.createElement("textarea");
+  intro.maxLength = 300; intro.rows = 2; intro.value = data.applyIntro || "";
+  intro.addEventListener("input", () => { data.applyIntro = intro.value; });
+  introField.appendChild(intro);
+  form.appendChild(introField);
+  const openRow = el("label", "club-check");
+  const openBox = document.createElement("input");
+  openBox.type = "checkbox"; openBox.checked = data.applyOpen !== false;
+  openBox.addEventListener("change", () => { data.applyOpen = openBox.checked; });
+  openRow.appendChild(openBox);
+  openRow.appendChild(el("span", "", "Accept new applications"));
+  form.appendChild(openRow);
+  form.appendChild(el("p", "hint", "Join questions: members with the Team role answer them when they apply. Up to 8 questions."));
+  const qWrap = el("div", "builder-list");
+  data.questions.forEach((q, i) => {
+    const qRow = el("div", "builder-q-row");
+    const qi = document.createElement("input");
+    qi.type = "text"; qi.maxLength = 80; qi.value = q || ""; qi.placeholder = "Question, for example: What is your in-game name?";
+    qi.addEventListener("input", () => { data.questions[i] = qi.value; });
+    qRow.appendChild(qi);
+    const rm = el("button", "btn btn-danger btn-sm", "Remove");
+    rm.type = "button";
+    rm.addEventListener("click", () => { data.questions.splice(i, 1); renderClubs(); });
+    qRow.appendChild(rm);
+    qWrap.appendChild(qRow);
+  });
+  form.appendChild(qWrap);
+  const addQ = el("button", "btn btn-ghost btn-sm", "Add question");
+  addQ.type = "button";
+  addQ.disabled = data.questions.length >= 8;
+  addQ.addEventListener("click", () => { if (data.questions.length < 8) { data.questions.push(""); renderClubs(); } });
+  form.appendChild(addQ);
+
+  // Page blocks: the club owner writes the sections the club page shows.
+  form.appendChild(el("h4", "builder-sub", "Club page blocks"));
+  form.appendChild(el("p", "hint", "Add your own sections to the club page: rules, schedule info, links, how to join and more. They show in this order. Up to 20 blocks."));
+  const bWrap = el("div", "builder-list");
+  data.sections.forEach((s, i) => {
+    const card = el("div", "builder-block");
+    const bh = el("div", "builder-block-head");
+    bh.appendChild(el("strong", "", "Block " + (i + 1)));
+    const bBtns = el("div", "club-actions");
+    const up = el("button", "btn btn-ghost btn-sm", "Up");
+    up.type = "button"; up.disabled = i === 0;
+    up.addEventListener("click", () => { const t = data.sections[i - 1]; data.sections[i - 1] = data.sections[i]; data.sections[i] = t; renderClubs(); });
+    const down = el("button", "btn btn-ghost btn-sm", "Down");
+    down.type = "button"; down.disabled = i === data.sections.length - 1;
+    down.addEventListener("click", () => { const t = data.sections[i + 1]; data.sections[i + 1] = data.sections[i]; data.sections[i] = t; renderClubs(); });
+    const rm = el("button", "btn btn-danger btn-sm", "Remove");
+    rm.type = "button";
+    rm.addEventListener("click", () => { data.sections.splice(i, 1); renderClubs(); });
+    bBtns.appendChild(up); bBtns.appendChild(down); bBtns.appendChild(rm);
+    bh.appendChild(bBtns);
+    card.appendChild(bh);
+    const ti = document.createElement("input");
+    ti.type = "text"; ti.maxLength = 80; ti.placeholder = "Block title"; ti.value = s.title || "";
+    ti.addEventListener("input", () => { s.title = ti.value; });
+    card.appendChild(ti);
+    const bo = document.createElement("textarea");
+    bo.maxLength = 1000; bo.rows = 4; bo.placeholder = "Write the text for this block"; bo.value = s.body || "";
+    bo.addEventListener("input", () => { s.body = bo.value; });
+    card.appendChild(bo);
+    bWrap.appendChild(card);
+  });
+  form.appendChild(bWrap);
+  const addB = el("button", "btn btn-ghost btn-sm", "Add block");
+  addB.type = "button";
+  addB.disabled = data.sections.length >= 20;
+  addB.addEventListener("click", () => { if (data.sections.length < 20) { data.sections.push({ title: "", body: "" }); renderClubs(); } });
+  form.appendChild(addB);
+
+  form.appendChild(msg);
+  const saveRow = el("div", "club-actions");
+  const save = el("button", "btn btn-primary btn-sm", "Save club");
+  save.type = "submit";
+  saveRow.appendChild(save);
+  form.appendChild(saveRow);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nameV = String(data.name || "").trim();
+    const gameV = String(data.game || "").trim();
+    const taglineV = String(data.tagline || "").trim();
+    const iconV = String(data.icon || "").trim() || "🏁";
+    const discordV = String(data.discordUrl || "").trim();
+    const introV = String(data.applyIntro || "").trim();
+    if (nameV.length < 2 || nameV.length > 40) return showMsg(msg, "The club name needs 2 to 40 characters.", "error");
+    if (!gameV || gameV.length > 40) return showMsg(msg, "Write the game name.", "error");
+    if (taglineV.length > 120) return showMsg(msg, "The short line is too long.", "error");
+    if (iconV.length > 8) return showMsg(msg, "Use one emoji as the icon.", "error");
+    if (discordV && (!safeLink(discordV) || discordV.length > 200)) return showMsg(msg, "The Discord link must start with https:// and be 200 characters or less.", "error");
+    if (introV.length > 300) return showMsg(msg, "The application text is too long.", "error");
+    const qs = [];
+    for (const q of data.questions) {
+      const t = String(q || "").trim();
+      if (!t) continue;
+      if (t.length > 80) return showMsg(msg, "A join question is too long. Use 80 characters or less.", "error");
+      qs.push({ q: t });
+    }
+    if (qs.length > 8) return showMsg(msg, "Use up to 8 join questions.", "error");
+    const bs = [];
+    for (const s of data.sections) {
+      const title = String((s && s.title) || "").trim();
+      const body = String((s && s.body) || "").trim();
+      if (!title && !body) continue;
+      if (title.length > 80) return showMsg(msg, "A block title is too long. Use 80 characters or less.", "error");
+      if (body.length > 1000) return showMsg(msg, "A block text is too long. Use 1000 characters or less.", "error");
+      bs.push({ title: title, body: body });
+    }
+    if (bs.length > 20) return showMsg(msg, "Use up to 20 blocks.", "error");
+    save.disabled = true;
+    try {
+      const payload = {
+        name: nameV, game: gameV, tagline: taglineV, icon: iconV, logo: data.logo || "",
+        discordUrl: discordV, applyIntro: introV, applyOpen: data.applyOpen !== false,
+        questions: qs, sections: bs
+      };
+      await updateDoc(doc(db, "clubs", club.id), payload);
+      const c = clubById(club.id);
+      if (c) Object.assign(c, payload);
+      clubBuilder = null;
+      toast("Club saved.");
+      await loadClubs();
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not save the club. Try again.", "error");
+      save.disabled = false;
+    }
+  });
+  return form;
+}
+
+function renderClubOwnerPanel(root, club) {
+  const panel = el("section", "panel club-panel");
+  const head = el("div", "club-panel-head");
+  head.appendChild(el("h3", "club-panel-title", "Club owner"));
+  panel.appendChild(head);
+  panel.appendChild(el("p", "club-panel-sub", "Only the global FYNX Owner can set the club owner. The club owner edits the club, the Discord link, the join questions, the events, the members and the results. One member can own one or more clubs."));
+  const form = el("form", "club-form");
+  form.noValidate = true;
+  const field = el("div", "field");
+  field.appendChild(el("label", "", "Club owner"));
+  const sel = document.createElement("select");
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = "No club owner";
+  sel.appendChild(none);
+  const list = membersCache.slice().sort((a, b) => String(a.displayName || "").localeCompare(String(b.displayName || "")));
+  for (const u of list) {
+    const o = document.createElement("option");
+    o.value = u.id;
+    o.textContent = (u.displayName || "Member") + " (" + (roleInfo(u.role).badge || u.role || "member") + ")";
+    sel.appendChild(o);
+  }
+  if (club.ownerId && !list.some((u) => u.id === club.ownerId)) {
+    const o = document.createElement("option");
+    o.value = club.ownerId; o.textContent = "Current club owner";
+    sel.appendChild(o);
+  }
+  sel.value = club.ownerId || "";
+  field.appendChild(sel);
+  form.appendChild(field);
+  const msg = el("p", "form-msg");
+  msg.setAttribute("role", "alert");
+  form.appendChild(msg);
+  const btns = el("div", "club-actions");
+  const save = el("button", "btn btn-primary btn-sm", "Save club owner");
+  save.type = "submit";
+  btns.appendChild(save);
+  form.appendChild(btns);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uid = sel.value;
+    save.disabled = true;
+    try {
+      await updateDoc(doc(db, "clubs", club.id), { ownerId: uid });
+      toast(uid ? ((memberName(uid) || "Member") + " is now the club owner.") : "The club has no club owner now.");
+      await loadClubs();
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not save the club owner. Try again.", "error");
+      save.disabled = false;
+    }
+  });
+  panel.appendChild(form);
+  root.appendChild(panel);
+}
+
 function buildLeagueForm(clubId) {
   const form = el("form", "club-form");
   form.noValidate = true;
   const field = el("div", "field");
-  field.appendChild(el("label", "", "League name"));
+  field.appendChild(el("label", "", "Event name"));
   const name = document.createElement("input");
-  name.type = "text"; name.maxLength = 60; name.placeholder = "For example: Roblox Racing League"; name.required = true;
+  name.type = "text"; name.maxLength = 60; name.placeholder = "For example: Friday lobby night"; name.required = true;
   field.appendChild(name);
   form.appendChild(field);
-  const row = el("div", "club-form-row");
-  const carField = el("div", "field");
-  carField.appendChild(el("label", "", "Car (optional)"));
-  const car = document.createElement("input");
-  car.type = "text"; car.maxLength = 40; car.placeholder = "For example: RX-7";
-  carField.appendChild(car);
-  row.appendChild(carField);
   const dateField = el("div", "field");
-  dateField.appendChild(el("label", "", "Next race (optional)"));
+  dateField.appendChild(el("label", "", "Date and time (optional)"));
   const when = document.createElement("input");
   when.type = "datetime-local";
   dateField.appendChild(when);
-  row.appendChild(dateField);
-  form.appendChild(row);
+  form.appendChild(dateField);
   const infoField = el("div", "field");
   infoField.appendChild(el("label", "", "Info (optional)"));
   const info = document.createElement("textarea");
-  info.maxLength = 300; info.placeholder = "Series, rounds, rules or links";
+  info.maxLength = 600; info.placeholder = "Details: format, rules, links or what to bring";
   infoField.appendChild(info);
   form.appendChild(infoField);
   const msg = el("p", "form-msg");
@@ -4493,7 +4863,7 @@ function buildLeagueForm(clubId) {
   const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
   cancel.type = "button";
   cancel.addEventListener("click", () => { clubUi.newLeague = false; renderClubs(); });
-  const save = el("button", "btn btn-primary btn-sm", "Add league");
+  const save = el("button", "btn btn-primary btn-sm", "Add event");
   save.type = "submit";
   btns.appendChild(cancel);
   btns.appendChild(save);
@@ -4501,31 +4871,28 @@ function buildLeagueForm(clubId) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const n = name.value.trim();
-    if (n.length < 2 || n.length > 60) return showMsg(msg, "The league name needs 2 to 60 characters.", "error");
-    const c = car.value.trim();
-    if (c.length > 40) return showMsg(msg, "The car name is too long.", "error");
+    if (n.length < 2 || n.length > 60) return showMsg(msg, "The event name needs 2 to 60 characters.", "error");
     const i = info.value.trim();
-    if (i.length > 300) return showMsg(msg, "The info is too long.", "error");
+    if (i.length > 600) return showMsg(msg, "The info is too long. Use 600 characters or less.", "error");
     const date = when.value ? new Date(when.value) : null;
     if (date && isNaN(date.getTime())) return showMsg(msg, "Choose a valid date and time.", "error");
     save.disabled = true;
     try {
       const docData = {
         name: n,
-        car: c,
         info: i,
         createdAt: serverTimestamp(),
         createdBy: currentUser.uid
       };
-      if (date) docData.nextRaceAt = date;
+      if (date) docData.nextAt = date;
       await addDoc(collection(db, "clubs", clubId, "leagues"), docData);
       clubUi.newLeague = false;
-      toast("League added.");
+      toast("Event added.");
       await loadClubData(clubId);
       renderClubs();
     } catch (err) {
       console.error(err);
-      showMsg(msg, "Could not add the league. Try again.", "error");
+      showMsg(msg, "Could not add the event. Try again.", "error");
       save.disabled = false;
     }
   });
@@ -4535,30 +4902,30 @@ function buildLeagueForm(clubId) {
 function buildResultForm(clubId) {
   const leagues = clubLeagues[clubId] || [];
   const members = clubMembers[clubId] || [];
-  if (!leagues.length) return el("p", "empty", "Add a league first, then add results for it.");
+  if (!leagues.length) return el("p", "empty", "Add an event first, then add results for it.");
   if (!members.length) return el("p", "empty", "Add club members first, then add results for them.");
   const form = el("form", "club-form");
   form.noValidate = true;
   const row = el("div", "club-form-row");
   const leagueField = el("div", "field");
-  leagueField.appendChild(el("label", "", "League"));
+  leagueField.appendChild(el("label", "", "Event"));
   const leagueSel = document.createElement("select");
   for (const l of leagues) {
     const o = document.createElement("option");
     o.value = l.id;
-    o.textContent = l.name || "League";
+    o.textContent = l.name || "Event";
     leagueSel.appendChild(o);
   }
   leagueField.appendChild(leagueSel);
   row.appendChild(leagueField);
   const driverField = el("div", "field");
-  driverField.appendChild(el("label", "", "Driver"));
+  driverField.appendChild(el("label", "", "Member"));
   const driverSel = document.createElement("select");
   const sorted = members.slice().sort((a, b) => String(a.displayName || "").localeCompare(String(b.displayName || "")));
   for (const m of sorted) {
     const o = document.createElement("option");
     o.value = m.id;
-    o.textContent = m.displayName || "Driver";
+    o.textContent = m.displayName || "Member";
     driverSel.appendChild(o);
   }
   driverField.appendChild(driverSel);
@@ -4596,16 +4963,16 @@ function buildResultForm(clubId) {
     const driver = members.find((m) => m.id === driverSel.value);
     const p = parseInt(place.value, 10);
     const c = parseInt(coins.value, 10);
-    if (!league || !driver) return showMsg(msg, "Pick a league and a driver.", "error");
+    if (!league || !driver) return showMsg(msg, "Pick an event and a member.", "error");
     if (!Number.isInteger(p) || p < 1 || p > 999) return showMsg(msg, "The place must be 1 to 999.", "error");
     if (!Number.isInteger(c) || c < 0 || c > 1000000) return showMsg(msg, "Coins must be 0 to 1,000,000.", "error");
     save.disabled = true;
     try {
       await addDoc(collection(db, "clubs", clubId, "results"), {
         leagueId: league.id,
-        leagueName: league.name || "League",
+        leagueName: league.name || "Event",
         driverId: driver.id,
-        driverName: driver.displayName || "Driver",
+        driverName: driver.displayName || "Member",
         place: p,
         coins: c,
         racedAt: serverTimestamp(),

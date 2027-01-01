@@ -56,6 +56,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid));
     }
 
+    // True when the signed-in member is the club owner of this club.
+    function isClubOwner(clubId) {
+      return activeUser()
+        && exists(/databases/$(database)/documents/clubs/$(clubId))
+        && get(/databases/$(database)/documents/clubs/$(clubId)).data.get('ownerId', '') == request.auth.uid;
+    }
+
+    // Who can manage one club: global Owner/Admin, or the club owner chosen by the global Owner.
+    function canManageClub(clubId) {
+      return canManageRoles() || isClubOwner(clubId);
+    }
+
     // Current season number. FYNX+ and the coins last one season.
     function currentSeason() {
       return exists(/databases/$(database)/documents/meta/season)
@@ -568,7 +580,8 @@ service cloud.firestore {
     }
 
     // Clubs: every active member sees the club list and applies with the Team role.
-    // The club page (members, leagues, driver results) is only for club members and Owner/Admin.
+    // The global Owner assigns one club owner per club. The club owner, global Owner and Admin
+    // edit the club settings: Discord link, application form, page blocks, events and results.
     match /clubs/{clubId} {
       function validClub() {
         return request.resource.data.name is string
@@ -581,91 +594,112 @@ service cloud.firestore {
           && request.resource.data.icon is string
           && request.resource.data.icon.size() <= 8
           && request.resource.data.get('logo', '') is string
-          && request.resource.data.get('logo', '').size() <= 250000;
+          && request.resource.data.get('logo', '').size() <= 250000
+          && request.resource.data.get('discordUrl', '') is string
+          && request.resource.data.get('discordUrl', '').size() <= 200
+          && request.resource.data.get('applyIntro', '') is string
+          && request.resource.data.get('applyIntro', '').size() <= 300
+          && request.resource.data.get('applyOpen', true) is bool
+          && request.resource.data.get('questions', []) is list
+          && request.resource.data.get('questions', []).size() <= 8
+          && request.resource.data.get('sections', []) is list
+          && request.resource.data.get('sections', []).size() <= 20;
       }
 
       allow read: if activeUser();
       allow create: if activeUser()
         && canManageRoles()
-        && request.resource.data.keys().hasOnly(['name', 'game', 'tagline', 'icon', 'logo', 'createdAt', 'createdBy'])
+        && request.resource.data.keys().hasOnly(['name', 'game', 'tagline', 'icon', 'logo', 'discordUrl', 'applyIntro', 'applyOpen', 'questions', 'sections', 'ownerId', 'createdAt', 'createdBy'])
         && request.resource.data.createdBy == request.auth.uid
+        && (!('ownerId' in request.resource.data)
+          || request.resource.data.ownerId == ''
+          || (isOwner()
+            && request.resource.data.ownerId is string
+            && request.resource.data.ownerId.size() <= 128))
         && validClub();
-      allow update: if activeUser()
-        && canManageRoles()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'game', 'tagline', 'icon', 'logo'])
-        && validClub();
+      // Club settings: club owner, global Owner and Admin. The club owner field: global Owner only.
+      allow update: if activeUser() && (
+        (canManageClub(clubId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'game', 'tagline', 'icon', 'logo', 'discordUrl', 'applyIntro', 'applyOpen', 'questions', 'sections'])
+          && validClub())
+        || (isOwner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerId'])
+          && request.resource.data.ownerId is string
+          && request.resource.data.ownerId.size() <= 128)
+      );
       allow delete: if activeUser() && isOwner();
 
-      // Join applications: a member with the Team role sends one. Only Owner/Admin approve or reject.
+      // Join applications: a member with the Team role sends one. Club owner, Owner and Admin
+      // approve or reject. The club owner sets the questions and can close applications.
       match /applications/{uid} {
-        allow read: if activeUser() && (request.auth.uid == uid || canManageRoles());
+        allow read: if activeUser() && (request.auth.uid == uid || canManageClub(clubId));
         allow create: if activeUser()
           && request.auth.uid == uid
           && myRole() == 'team'
           && !exists(/databases/$(database)/documents/clubs/$(clubId)/members/$(uid))
-          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'note', 'createdAt'])
+          && get(/databases/$(database)/documents/clubs/$(clubId)).data.get('applyOpen', true) == true
+          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'note', 'answers', 'createdAt'])
           && request.resource.data.uid == uid
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() >= 1
           && request.resource.data.displayName.size() <= 80
           && request.resource.data.note is string
-          && request.resource.data.note.size() <= 200;
+          && request.resource.data.note.size() <= 300
+          && request.resource.data.get('answers', []) is list
+          && request.resource.data.get('answers', []).size() <= 10;
         allow update: if false;
-        allow delete: if activeUser() && (request.auth.uid == uid || canManageRoles());
+        allow delete: if activeUser() && (request.auth.uid == uid || canManageClub(clubId));
       }
 
-      // Club members: added by Owner/Admin after approval. A member can leave the club.
+      // Club members: added after approval. A member can leave the club.
       match /members/{uid} {
         allow read: if activeUser()
-          && (request.auth.uid == uid || clubMember(clubId) || canManageRoles());
+          && (request.auth.uid == uid || clubMember(clubId) || canManageClub(clubId));
         allow create: if activeUser()
-          && canManageRoles()
+          && canManageClub(clubId)
           && request.resource.data.keys().hasOnly(['uid', 'displayName', 'joinedAt'])
           && request.resource.data.uid == uid
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() >= 1
           && request.resource.data.displayName.size() <= 80;
         allow update: if false;
-        allow delete: if activeUser() && (request.auth.uid == uid || canManageRoles());
+        allow delete: if activeUser() && (request.auth.uid == uid || canManageClub(clubId));
       }
 
-      // Leagues the club enters: Owner/Admin write them. Club members read them.
+      // Club events: leagues, lobbies, sessions or meetings. Name, info and an optional date.
+      // A club owner does not need a car or a league: every game can use this.
       match /leagues/{leagueId} {
         function validLeague() {
-          return request.resource.data.keys().hasOnly(['name', 'car', 'info', 'nextRaceAt', 'createdAt', 'createdBy'])
+          return request.resource.data.keys().hasOnly(['name', 'info', 'nextAt', 'createdAt', 'createdBy'])
             && request.resource.data.name is string
             && request.resource.data.name.size() >= 2
             && request.resource.data.name.size() <= 60
-            && request.resource.data.car is string
-            && request.resource.data.car.size() <= 40
             && request.resource.data.info is string
-            && request.resource.data.info.size() <= 300
-            && (!('nextRaceAt' in request.resource.data)
-                || request.resource.data.nextRaceAt == null
-                || request.resource.data.nextRaceAt is timestamp)
+            && request.resource.data.info.size() <= 600
+            && (!('nextAt' in request.resource.data)
+                || request.resource.data.nextAt == null
+                || request.resource.data.nextAt is timestamp)
             && request.resource.data.createdBy == request.auth.uid;
         }
 
-        allow read: if activeUser() && (clubMember(clubId) || canManageRoles());
-        allow create: if activeUser() && canManageRoles() && validLeague();
+        allow read: if activeUser() && (clubMember(clubId) || canManageClub(clubId));
+        allow create: if activeUser() && canManageClub(clubId) && validLeague();
         allow update: if false;
-        allow delete: if activeUser() && canManageRoles();
+        allow delete: if activeUser() && canManageClub(clubId);
 
-        // League interest: a club member applies to drive. Owner/Admin seat the drivers.
+        // Event interest: a club member says "I'm interested". Club owner, Owner and Admin seat members.
         match /applicants/{uid} {
-          allow read: if activeUser() && (clubMember(clubId) || canManageRoles());
+          allow read: if activeUser() && (clubMember(clubId) || canManageClub(clubId));
           allow create: if activeUser()
             && request.auth.uid == uid
             && clubMember(clubId)
-            && request.resource.data.keys().hasOnly(['uid', 'displayName', 'car', 'note', 'ready', 'seated', 'createdAt'])
+            && request.resource.data.keys().hasOnly(['uid', 'displayName', 'note', 'ready', 'seated', 'createdAt'])
             && request.resource.data.uid == uid
             && request.resource.data.displayName is string
             && request.resource.data.displayName.size() >= 1
             && request.resource.data.displayName.size() <= 80
-            && request.resource.data.car is string
-            && request.resource.data.car.size() <= 40
             && request.resource.data.note is string
-            && request.resource.data.note.size() <= 160
+            && request.resource.data.note.size() <= 200
             && request.resource.data.ready == false
             && request.resource.data.seated == false;
           allow update: if activeUser() && (
@@ -675,20 +709,20 @@ service cloud.firestore {
               && request.resource.data.ready is bool
               && request.resource.data.uid == resource.data.uid
               && request.resource.data.seated == resource.data.seated)
-            || (canManageRoles()
+            || (canManageClub(clubId)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seated'])
               && request.resource.data.seated is bool
               && request.resource.data.uid == resource.data.uid)
           );
-          allow delete: if activeUser() && (request.auth.uid == uid || canManageRoles());
+          allow delete: if activeUser() && (request.auth.uid == uid || canManageClub(clubId));
         }
       }
 
-      // Race results: Owner/Admin add them. Club members and Owner/Admin read them.
+      // Results: club owner, Owner and Admin add them. Club members read them.
       match /results/{resultId} {
-        allow read: if activeUser() && (clubMember(clubId) || canManageRoles());
+        allow read: if activeUser() && (clubMember(clubId) || canManageClub(clubId));
         allow create: if activeUser()
-          && canManageRoles()
+          && canManageClub(clubId)
           && request.resource.data.keys().hasOnly(['leagueId', 'leagueName', 'driverId', 'driverName', 'place', 'coins', 'racedAt', 'createdBy'])
           && request.resource.data.leagueId is string
           && request.resource.data.leagueId.size() <= 80
@@ -707,7 +741,7 @@ service cloud.firestore {
           && request.resource.data.racedAt is timestamp
           && request.resource.data.createdBy == request.auth.uid;
         allow update: if false;
-        allow delete: if activeUser() && canManageRoles();
+        allow delete: if activeUser() && canManageClub(clubId);
       }
     }
   }

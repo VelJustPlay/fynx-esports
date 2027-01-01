@@ -2453,6 +2453,49 @@ button.event-person:hover { border-color: var(--accent-line); }
 .club-logo-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .club-logo-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .club-logo-row .club-actions { margin-top: 0; }
+.club-form-intro { margin: 0 0 10px; color: #d9d5e6; font-size: 0.88rem; white-space: pre-line; overflow-wrap: anywhere; }
+.club-section-body { margin: 0; color: #d9d5e6; font-size: 0.9rem; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.club-discord { text-decoration: none; }
+
+/* Club builder */
+.club-builder { gap: 8px; }
+.builder-sub { margin: 14px 0 2px; font-size: 0.9rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+.club-builder .field textarea { min-height: 60px; }
+.club-check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.88rem; color: var(--text); cursor: pointer; margin: 2px 0 6px; }
+.club-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.builder-list { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 8px; }
+.builder-q-row { display: flex; align-items: center; gap: 8px; }
+.builder-q-row input { flex: 1 1 auto; min-width: 0; }
+.builder-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.builder-block-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.builder-block-head .club-actions { margin-top: 0; }
+.club-builder input[type="text"],
+.club-builder textarea {
+  width: 100%;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+.club-builder input[type="text"]:focus,
+.club-builder textarea:focus { outline: none; border-color: var(--accent-line); }
+.club-builder .club-actions .btn { flex: 0 1 auto; }
+
+@media (max-width: 560px) {
+  .builder-q-row { flex-wrap: wrap; }
+  .builder-q-row .btn { width: 100%; }
+}
 
 .club-card-title { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .club-name { margin: 0; font-size: 1.04rem; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
