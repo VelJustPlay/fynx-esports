@@ -30,10 +30,10 @@
     ".fxny-reward { display: inline-block; margin-top: 12px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(253, 230, 138, .55); background: rgba(20, 16, 36, .82); color: #fde68a; font-family: Inter, system-ui, sans-serif; font-size: clamp(.82rem, 1.6vw, .98rem); font-weight: 700; letter-spacing: .06em; box-shadow: 0 0 22px rgba(251, 191, 36, .35); opacity: 0; transform: translateY(8px) scale(.94); transition: opacity .35s ease, transform .35s cubic-bezier(.2, .8, .2, 1); }",
     ".fxny-reward.show { opacity: 1; transform: none; }",
     ".fxny-hint-wrap { flex: 1 1 100%; order: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }",
-    ".fxny-hint { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: #9895b2; font: inherit; font-size: .83rem; text-align: left; cursor: pointer; border-bottom: 1px dashed rgba(152, 149, 178, .38); transition: color .16s ease, border-color .16s ease; }",
-    ".fxny-hint:hover, .fxny-hint:focus-visible { color: #fde68a; border-color: rgba(253, 230, 138, .6); }",
-    ".fxny-hint:focus-visible { outline: 2px solid #a78bfa; outline-offset: 3px; border-radius: 4px; }",
-    ".fxny-hint-spark { color: #fde68a; font-size: .9em; }",
+    ".fxny-hint { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 1px solid rgba(253, 230, 138, .3); background: linear-gradient(180deg, rgba(253, 230, 138, .12), rgba(124, 92, 255, .12)); color: #fde68a; font: inherit; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 6px 16px -10px rgba(124, 92, 255, .8); transition: color .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease; }",
+    ".fxny-hint:hover, .fxny-hint:focus-visible { color: #fff; border-color: rgba(253, 230, 138, .65); background: linear-gradient(180deg, rgba(253, 230, 138, .22), rgba(124, 92, 255, .22)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 18px rgba(251, 191, 36, .35); transform: translateY(-1px); }",
+    ".fxny-hint:focus-visible { outline: 2px solid #a78bfa; outline-offset: 3px; }",
+    ".fxny-hint svg { display: block; width: 17px; height: 17px; }",
     ".fxny-hint-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }",
     ".fxny-hint-form[hidden] { display: none; }",
     ".fxny-hint-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }",
@@ -107,19 +107,20 @@
   // Footer hint. The small note tells the secret and opens a one-line form, so phones can find it too.
   (function initHint() {
     function addHint() {
+      // Only member pages show the surprise. Login and public pages stay clean.
+      if (!document.getElementById("dashMain") && !document.getElementById("chatMain")) return;
       var footer = document.querySelector(".site-footer .footer-inner");
       if (!footer || document.getElementById("fxnyHint")) return;
       addStyles();
       var wrap = document.createElement("div");
       wrap.className = "fxny-hint-wrap";
       wrap.innerHTML =
-        '<button type="button" class="fxny-hint" id="fxnyHint" aria-expanded="false" aria-controls="fxnyHintForm">' +
-          '<span class="fxny-hint-spark" aria-hidden="true">✦</span>' +
-          '<span>New Year secret: type “fireworks” + the year</span>' +
+        '<button type="button" class="fxny-hint" id="fxnyHint" aria-expanded="false" aria-controls="fxnyHintForm" aria-label="New Year surprise" title="New Year surprise">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2L19 19M19 5l-2.8 2.8M7.8 16.2L5 19"/><circle cx="12" cy="12" r="2.2"/></svg>' +
         '</button>' +
         '<form class="fxny-hint-form" id="fxnyHintForm" hidden novalidate>' +
-          '<label class="fxny-hint-label" for="fxnyHintInput">Type the secret</label>' +
-          '<input class="fxny-hint-input" id="fxnyHintInput" type="text" maxlength="40" autocomplete="off" placeholder="type the secret">' +
+          '<label class="fxny-hint-label" for="fxnyHintInput">New Year secret: type fireworks and the year</label>' +
+          '<input class="fxny-hint-input" id="fxnyHintInput" type="text" maxlength="40" autocomplete="off" placeholder="fireworks + the year">' +
           '<button class="fxny-hint-go" type="submit">Go</button>' +
           '<span class="fxny-hint-msg" id="fxnyHintMsg" role="status"></span>' +
         '</form>';

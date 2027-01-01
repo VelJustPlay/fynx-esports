@@ -152,6 +152,64 @@ a { -webkit-tap-highlight-color: transparent; }
   .head-coins .coin-icon { width: 16px; height: 16px; }
 }
 
+/* ---------- Liquid glass mouse cursor (js/cursor.js) ---------- */
+html.fx-cursor-on,
+html.fx-cursor-on * { cursor: none !important; }
+html.fx-cursor-on input,
+html.fx-cursor-on textarea,
+html.fx-cursor-on select,
+html.fx-cursor-on [contenteditable="true"] { cursor: auto !important; }
+.fx-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483001;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  will-change: transform;
+}
+.fx-cursor.is-visible { opacity: 1; }
+.fx-cursor-glass {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.08) 42%, rgba(167, 139, 250, 0.16) 70%, rgba(124, 92, 255, 0.1) 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.55), inset 0 -6px 10px rgba(124, 92, 255, 0.24), 0 6px 18px rgba(4, 3, 14, 0.35), 0 0 18px rgba(167, 139, 250, 0.35);
+  backdrop-filter: blur(5px) saturate(180%) brightness(1.12);
+  -webkit-backdrop-filter: blur(5px) saturate(180%) brightness(1.12);
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(var(--sx, 1), var(--sy, 1));
+  transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease, opacity 0.18s ease;
+  will-change: transform, width, height;
+}
+.fx-cursor.is-hover .fx-cursor-glass {
+  width: 46px;
+  height: 46px;
+  border-color: rgba(255, 255, 255, 0.72);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.1) 40%, rgba(167, 139, 250, 0.2) 70%, rgba(124, 92, 255, 0.12) 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65), inset 0 -8px 14px rgba(124, 92, 255, 0.28), 0 8px 22px rgba(4, 3, 14, 0.4), 0 0 26px rgba(167, 139, 250, 0.5);
+}
+.fx-cursor.is-down .fx-cursor-glass {
+  width: 22px;
+  height: 22px;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.8), rgba(253, 230, 138, 0.24) 46%, rgba(124, 92, 255, 0.22) 100%);
+}
+.fx-cursor.is-text .fx-cursor-glass { opacity: 0; }
+@media (hover: none), (pointer: coarse) {
+  .fx-cursor { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-cursor { display: none; }
+  html.fx-cursor-on,
+  html.fx-cursor-on * { cursor: auto !important; }
+}
+
 .nav-links {
   gap: 4px;
   padding: 4px;

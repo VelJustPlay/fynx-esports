@@ -598,12 +598,14 @@
   try {
     var s = document.currentScript || document.querySelector('script[src*="ui.js"]');
     if (!s || !s.src) return;
-    var src = s.src.replace(/\/ui\.js(\?.*)?$/, "/fx.js$1");
-    if (src === s.src) return;
-    if (document.querySelector('script[src*="fx.js"]')) return;
-    var el = document.createElement("script");
-    el.src = src;
-    el.async = true;
-    (document.head || document.documentElement).appendChild(el);
+    ["fx.js", "cursor.js"].forEach(function (name) {
+      var src = s.src.replace(/\/ui\.js(\?.*)?$/, "/" + name + "$1");
+      if (src === s.src) return;
+      if (document.querySelector('script[src*="' + name + '"]')) return;
+      var el = document.createElement("script");
+      el.src = src;
+      el.async = true;
+      (document.head || document.documentElement).appendChild(el);
+    });
   } catch (err) {}
 })();
