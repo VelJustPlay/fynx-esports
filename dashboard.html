@@ -518,6 +518,21 @@
               </div>
             </div>
             <div class="panel rise profile-panel">
+              <div class="profile-preview" id="profilePreview" data-profile-theme="violet" aria-label="Profile preview">
+                <div class="profile-banner" aria-hidden="true"></div>
+                <div class="profile-preview-body">
+                  <div class="avatar avatar-lg" id="profilePreviewAvatar" aria-hidden="true">F</div>
+                  <div class="profile-preview-info">
+                    <div class="profile-preview-name-row">
+                      <strong id="profilePreviewName">Member</strong>
+                      <span class="badge badge-member" id="profilePreviewRole">Member</span>
+                      <span class="fyplus-tag hidden" id="profilePreviewPlus">FYNX+</span>
+                    </div>
+                    <p class="profile-preview-bio is-placeholder" id="profilePreviewBio">Add a short bio to tell members about you.</p>
+                    <p class="profile-preview-meta hidden" id="profilePreviewMeta"></p>
+                  </div>
+                </div>
+              </div>
               <div class="profile-row">
                 <div class="avatar avatar-lg" id="profileAvatar" aria-hidden="true">F</div>
                 <div class="profile-actions">
@@ -530,6 +545,28 @@
                 </div>
               </div>
               <p class="profile-plus hidden" id="profilePlusRow"><span class="fyplus-tag">FYNX+</span> <span class="hint" id="profilePlusSince"></span></p>
+              <p class="form-section-title">Profile style</p>
+              <div class="profile-style-group">
+                <span class="profile-style-label" id="profileThemeLabel">Banner theme</span>
+                <div class="profile-theme-picker" role="group" aria-labelledby="profileThemeLabel">
+                  <button type="button" class="theme-option" data-theme="violet" aria-pressed="true"><span class="theme-swatch sw-violet" aria-hidden="true"></span>Violet</button>
+                  <button type="button" class="theme-option" data-theme="aurora" aria-pressed="false"><span class="theme-swatch sw-aurora" aria-hidden="true"></span>Aurora</button>
+                  <button type="button" class="theme-option" data-theme="ember" aria-pressed="false"><span class="theme-swatch sw-ember" aria-hidden="true"></span>Ember</button>
+                  <button type="button" class="theme-option" data-theme="rose" aria-pressed="false"><span class="theme-swatch sw-rose" aria-hidden="true"></span>Rose</button>
+                  <button type="button" class="theme-option" data-theme="mint" aria-pressed="false"><span class="theme-swatch sw-mint" aria-hidden="true"></span>Mint</button>
+                  <button type="button" class="theme-option" data-theme="gold" aria-pressed="false"><span class="theme-swatch sw-gold" aria-hidden="true"></span>Gold</button>
+                </div>
+              </div>
+              <div class="profile-style-group">
+                <span class="profile-style-label" id="profileFrameLabel">Avatar frame</span>
+                <div class="profile-frame-picker" role="group" aria-labelledby="profileFrameLabel">
+                  <button type="button" class="frame-option" data-frame="none" aria-pressed="true"><span class="frame-preview" aria-hidden="true"></span>None</button>
+                  <button type="button" class="frame-option" data-frame="ring" aria-pressed="false"><span class="frame-preview frame-ring" aria-hidden="true"></span>Glass</button>
+                  <button type="button" class="frame-option" data-frame="gold" aria-pressed="false"><span class="frame-preview frame-gold" aria-hidden="true"></span>Gold</button>
+                  <button type="button" class="frame-option" data-frame="aurora" aria-pressed="false"><span class="frame-preview frame-aurora" aria-hidden="true"></span>Aurora</button>
+                  <button type="button" class="frame-option" data-frame="rose" aria-pressed="false"><span class="frame-preview frame-rose" aria-hidden="true"></span>Rose</button>
+                </div>
+              </div>
               <p class="form-section-title">Public profile</p>
               <div class="form-row">
                 <div class="field">
@@ -540,6 +577,10 @@
                   <label for="gameId">Game ID (optional)</label>
                   <input id="gameId" type="text" maxlength="60" placeholder="In-game name or ID" autocomplete="off">
                 </div>
+              </div>
+              <div class="field">
+                <label for="profileBio">Short bio (optional)</label>
+                <textarea id="profileBio" rows="2" maxlength="160" placeholder="One line about you, your main game, or your role."></textarea>
               </div>
               <p class="form-section-title">Social links <span class="opt">optional</span></p>
               <div class="event-form-row">

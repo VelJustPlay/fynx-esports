@@ -478,6 +478,110 @@
     }
   }
 
+  // Horizontal bars scroll with mouse click + drag, with the normal click kept.
+  function initDragScroll() {
+    var SEL = ".side-nav, .legal-toc nav, .club-bar, .club-tabs, .ticket-filters";
+    var drag = null;
+    var suppressClick = false;
+    var skipClickTimer = 0;
+
+    function refresh() {
+      var bars = document.querySelectorAll(SEL);
+      for (var i = 0; i < bars.length; i++) {
+        var bar = bars[i];
+        var canDrag = bar.scrollWidth > bar.clientWidth + 2;
+        bar.classList.toggle("fx-drag-scroll", canDrag);
+      }
+    }
+
+    function onMove(e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.startX;
+      if (!drag.moved) {
+        if (Math.abs(dx) < 5) return;
+        drag.moved = true;
+        suppressClick = true;
+        drag.bar.classList.add("fx-dragging");
+        document.body.classList.add("fx-drag-active");
+        try { drag.bar.setPointerCapture(drag.pointerId); } catch (err) {}
+      }
+      e.preventDefault();
+      drag.bar.scrollLeft = drag.startLeft - dx;
+    }
+
+    function onUp() {
+      if (!drag) return;
+      var moved = drag.moved;
+      var bar = drag.bar;
+      try { bar.releasePointerCapture(drag.pointerId); } catch (err) {}
+      bar.classList.remove("fx-dragging");
+      document.body.classList.remove("fx-drag-active");
+      drag = null;
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      if (moved) {
+        // Swallow the click that follows a real drag, but not the next normal click.
+        clearTimeout(skipClickTimer);
+        skipClickTimer = setTimeout(function () { suppressClick = false; }, 90);
+      } else {
+        suppressClick = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", function (e) {
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      if (e.button !== 0) return;
+      var bar = e.target.closest ? e.target.closest(SEL) : null;
+      if (!bar || bar.scrollWidth <= bar.clientWidth + 2) return;
+      // A click on the native scrollbar must stay a native scrollbar drag.
+      var r = bar.getBoundingClientRect();
+      if (e.clientY > r.top + bar.clientHeight) return;
+      if (e.target.closest("input, textarea, select")) return;
+      drag = {
+        bar: bar,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startLeft: bar.scrollLeft,
+        moved: false
+      };
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", onUp, true);
+      window.addEventListener("pointercancel", onUp, true);
+    }, true);
+
+    document.addEventListener("click", function (e) {
+      if (!suppressClick) return;
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+
+    document.addEventListener("dragstart", function (e) {
+      if (drag && drag.moved) e.preventDefault();
+    }, true);
+
+    var refreshRaf = 0;
+    function queueRefresh() {
+      if (refreshRaf) return;
+      refreshRaf = requestAnimationFrame(function () {
+        refreshRaf = 0;
+        refresh();
+      });
+    }
+
+    refresh();
+    new MutationObserver(queueRefresh).observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+    window.addEventListener("resize", function () { setTimeout(refresh, 80); });
+    window.addEventListener("load", function () { setTimeout(refresh, 450); });
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(function () { setTimeout(refresh, 40); });
+    }
+  }
+
   initMenu();
   initSections();
   initTicketForm();
@@ -485,6 +589,7 @@
   initMemberCount();
   initLegalToc();
   initSliders();
+  initDragScroll();
 })();
 
 // Small visual touches loaded next to this file.

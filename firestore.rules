@@ -115,11 +115,18 @@ service cloud.firestore {
         && request.resource.data.get('youtube', '') is string
         && request.resource.data.get('youtube', '').size() <= 200
         && request.resource.data.get('x', '') is string
-        && request.resource.data.get('x', '').size() <= 200;
+        && request.resource.data.get('x', '').size() <= 200
+        && request.resource.data.get('bio', '') is string
+        && request.resource.data.get('bio', '').size() <= 160
+        && request.resource.data.get('profileTheme', 'violet') is string
+        && request.resource.data.get('profileTheme', 'violet') in ['violet', 'aurora', 'ember', 'rose', 'mint', 'gold']
+        && request.resource.data.get('avatarFrame', 'none') is string
+        && request.resource.data.get('avatarFrame', 'none') in ['none', 'ring', 'gold', 'aurora', 'rose'];
     }
 
     // Users: each member owns one profile document. Every active member can read it.
-    // Fields: displayName, role, memberNo (8 hex digits), avatar, createdAt, gameId, twitch, youtube, x.
+    // Fields: displayName, role, memberNo (8 hex digits), avatar, createdAt, gameId, twitch, youtube, x,
+    // bio, profileTheme, avatarFrame.
     // Email addresses are NOT here. They live in the private "emails" collection below.
     match /users/{userId} {
       function isSelf() {
@@ -146,7 +153,7 @@ service cloud.firestore {
         // The old email field can be removed, but never added or changed here.
         && (!('email' in request.resource.data)
             || ('email' in resource.data && request.resource.data.email == resource.data.email))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt', 'gameId', 'twitch', 'youtube', 'x', 'email'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar', 'memberNo', 'role', 'lastLoginAt', 'gameId', 'twitch', 'youtube', 'x', 'bio', 'profileTheme', 'avatarFrame', 'email'])
         && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt is timestamp)
         && (request.resource.data.role == resource.data.role
             || (resource.data.role != 'owner'

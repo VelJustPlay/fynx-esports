@@ -46,7 +46,41 @@ let broadcastUnsub = null;
 let broadcastData = null;
 let ownBroadcastPending = false;
 let broadcastImage = "";
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, spent: 0, fynxPlusSeason: 0, fynxPlusSince: null, fynxPlusUntil: null, streak: 0, bestStreak: 0, lastStreakDay: "" };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", bio: "", profileTheme: "violet", avatarFrame: "none", twitch: "", youtube: "", x: "", worth: 0, spent: 0, fynxPlusSeason: 0, fynxPlusSince: null, fynxPlusUntil: null, streak: 0, bestStreak: 0, lastStreakDay: "" };
+const PROFILE_THEMES = ["violet", "aurora", "ember", "rose", "mint", "gold"];
+const AVATAR_FRAMES = ["none", "ring", "gold", "aurora", "rose"];
+let profileThemeDraft = "violet";
+let avatarFrameDraft = "none";
+
+function normalizeProfileTheme(value) {
+  return PROFILE_THEMES.indexOf(value) >= 0 ? value : "violet";
+}
+function normalizeAvatarFrame(value) {
+  return AVATAR_FRAMES.indexOf(value) >= 0 ? value : "none";
+}
+function profileLookStorageKey(uid) {
+  return "fynxProfileLook:" + uid;
+}
+function readLocalProfileLook(uid) {
+  try {
+    const raw = localStorage.getItem(profileLookStorageKey(uid));
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    return {
+      bio: typeof saved.bio === "string" ? saved.bio.slice(0, 160) : "",
+      profileTheme: normalizeProfileTheme(saved.profileTheme),
+      avatarFrame: normalizeAvatarFrame(saved.avatarFrame)
+    };
+  } catch (err) {
+    return null;
+  }
+}
+function writeLocalProfileLook(uid, look) {
+  try { localStorage.setItem(profileLookStorageKey(uid), JSON.stringify(look)); } catch (err) {}
+}
+function clearLocalProfileLook(uid) {
+  try { localStorage.removeItem(profileLookStorageKey(uid)); } catch (err) {}
+}
 let eventsUnsub = null;
 let eventsData = [];
 const eventSignups = {};
@@ -186,8 +220,13 @@ function initials(name) {
   return parts.slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 }
 
-function renderAvatar(node, avatar, name) {
+function renderAvatar(node, avatar, name, frame) {
   node.innerHTML = "";
+  const look = normalizeAvatarFrame(frame);
+  AVATAR_FRAMES.forEach((key) => {
+    if (key !== "none") node.classList.remove("av-frame-" + key);
+  });
+  if (look !== "none") node.classList.add("av-frame-" + look);
   if (avatar) {
     const img = document.createElement("img");
     img.src = avatar;
@@ -269,6 +308,9 @@ if (!isConfigured) {
         role: "member",
         createdAt: null,
         gameId: "",
+        bio: "",
+        profileTheme: "violet",
+        avatarFrame: "none",
         twitch: "",
         youtube: "",
         x: "",
@@ -424,6 +466,10 @@ async function loadProfile() {
 
   const snap = await getDoc(doc(db, "users", user.uid));
   const data = snap.exists() ? snap.data() : {};
+  if (snap.exists() && ("bio" in data || "profileTheme" in data || "avatarFrame" in data)) {
+    clearLocalProfileLook(user.uid);
+  }
+  const localLook = readLocalProfileLook(user.uid) || {};
   profile = {
     displayName: data.displayName || user.displayName || "Member",
     email: user.email,
@@ -432,6 +478,9 @@ async function loadProfile() {
     role: data.role || "member",
     createdAt: data.createdAt || null,
     gameId: data.gameId || "",
+    bio: typeof data.bio === "string" ? data.bio : (localLook.bio || ""),
+    profileTheme: normalizeProfileTheme(data.profileTheme || localLook.profileTheme),
+    avatarFrame: normalizeAvatarFrame(data.avatarFrame || localLook.avatarFrame),
     twitch: data.twitch || "",
     youtube: data.youtube || "",
     x: data.x || "",
@@ -481,7 +530,7 @@ function applyRole() {
 
 function renderHeader() {
   $("whoami").textContent = `${profile.displayName} · ${profile.email}`;
-  renderAvatar($("headAvatar"), profile.avatar, profile.displayName);
+  renderAvatar($("headAvatar"), profile.avatar, profile.displayName, profile.avatarFrame);
   // Let the Back shortly page know when the VelJustPlay owner account is signed in.
   try {
     if (window.fynxBackShortly && window.fynxBackShortly.setUser) {
@@ -567,6 +616,25 @@ function watchOwnProfile() {
       changed = true;
     }
 
+    const hasLook = "bio" in data || "profileTheme" in data || "avatarFrame" in data;
+    if (hasLook) {
+      const nextBio = typeof data.bio === "string" ? data.bio : "";
+      const nextTheme = normalizeProfileTheme(data.profileTheme);
+      const nextFrame = normalizeAvatarFrame(data.avatarFrame);
+      if (nextBio !== profile.bio || nextTheme !== profile.profileTheme || nextFrame !== profile.avatarFrame) {
+        profile.bio = nextBio;
+        profile.profileTheme = nextTheme;
+        profile.avatarFrame = nextFrame;
+        const mineLook = membersCache.find((m) => m.id === currentUser.uid);
+        if (mineLook) Object.assign(mineLook, { bio: nextBio, profileTheme: nextTheme, avatarFrame: nextFrame });
+        renderHeader();
+        renderProfile();
+        renderMembers();
+        renderLeaderboard();
+        changed = true;
+      }
+    }
+
     if (!changed) return;
     const cached = membersCache.find((m) => m.id === currentUser.uid);
     if (cached) {
@@ -601,8 +669,57 @@ function renderProfile() {
   $("twitch").value = profile.twitch || "";
   $("youtube").value = profile.youtube || "";
   $("xLink").value = profile.x || "";
-  renderAvatar($("profileAvatar"), profile.avatar, profile.displayName);
+  const bioField = $("profileBio");
+  if (bioField) bioField.value = profile.bio || "";
+  profileThemeDraft = normalizeProfileTheme(profile.profileTheme);
+  avatarFrameDraft = normalizeAvatarFrame(profile.avatarFrame);
+  renderHeader();
+  updateProfilePreview();
   $("removeAvatarBtn").classList.toggle("hidden", !profile.avatar);
+}
+
+// Live preview for the Profile section. It shows the unsaved name, bio, theme and frame.
+function updateProfilePreview() {
+  const name = (($("displayName") && $("displayName").value) || "").trim() || "Member";
+  const bio = (($("profileBio") && $("profileBio").value) || "").trim();
+  const gameId = (($("gameId") && $("gameId").value) || "").trim();
+  const theme = normalizeProfileTheme(profileThemeDraft);
+  const frame = normalizeAvatarFrame(avatarFrameDraft);
+
+  const preview = $("profilePreview");
+  if (preview) preview.setAttribute("data-profile-theme", theme);
+  renderAvatar($("profilePreviewAvatar"), profile.avatar, name, frame);
+  renderAvatar($("profileAvatar"), profile.avatar, profile.displayName || name, frame);
+
+  $("profilePreviewName").textContent = name;
+  const infoRole = ROLE_INFO[profile.role] ? profile.role : "member";
+  const roleEl = $("profilePreviewRole");
+  roleEl.textContent = roleInfo(infoRole).badge;
+  roleEl.className = "badge badge-" + roleInfo(infoRole).cls;
+  const plusEl = $("profilePreviewPlus");
+  if (plusEl) plusEl.classList.toggle("hidden", !isFynxPlus(profile));
+
+  const bioEl = $("profilePreviewBio");
+  bioEl.textContent = bio || "Add a short bio to tell members about you.";
+  bioEl.classList.toggle("is-placeholder", !bio);
+
+  const bits = [];
+  if (gameId) bits.push("Game ID: " + gameId);
+  const socials = [];
+  if ((($("twitch") && $("twitch").value) || "").trim()) socials.push("Twitch");
+  if ((($("youtube") && $("youtube").value) || "").trim()) socials.push("YouTube");
+  if ((($("xLink") && $("xLink").value) || "").trim()) socials.push("X");
+  if (socials.length) bits.push(socials.join(" · "));
+  const metaEl = $("profilePreviewMeta");
+  metaEl.textContent = bits.join("  ·  ");
+  metaEl.classList.toggle("hidden", !bits.length);
+
+  document.querySelectorAll(".theme-option").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.getAttribute("data-theme") === theme ? "true" : "false");
+  });
+  document.querySelectorAll(".frame-option").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.getAttribute("data-frame") === frame ? "true" : "false");
+  });
 }
 
 async function logout() {
@@ -956,7 +1073,7 @@ function renderMembers() {
     // Who: avatar and name. Only the Owner also sees the email.
     const who = el("div", "member-who");
     const avatar = el("div", "avatar");
-    renderAvatar(avatar, u.avatar || "", u.displayName || "?");
+    renderAvatar(avatar, u.avatar || "", u.displayName || "?", u.avatarFrame);
     who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
@@ -1241,7 +1358,7 @@ function lbRow(u, rank, activeValue, rightNode, topTag) {
 
   row.appendChild(el("span", "lb-rank", String(rank)));
   const avatar = el("div", "avatar");
-  renderAvatar(avatar, u.avatar || "", u.displayName || "?");
+  renderAvatar(avatar, u.avatar || "", u.displayName || "?", u.avatarFrame);
   row.appendChild(avatar);
 
   const info = el("span", "lb-info");
@@ -1694,7 +1811,8 @@ $("avatarInput").addEventListener("change", async (e) => {
     await updateDoc(doc(db, "users", currentUser.uid), { avatar: dataUrl });
     profile.avatar = dataUrl;
     renderHeader();
-    renderProfile();
+    updateProfilePreview();
+    $("removeAvatarBtn").classList.toggle("hidden", !profile.avatar);
     showMsg(msg, "Photo updated.", "ok");
     toast("Profile photo updated.");
   } catch (err) {
@@ -1711,7 +1829,8 @@ $("removeAvatarBtn").addEventListener("click", async () => {
     await updateDoc(doc(db, "users", currentUser.uid), { avatar: "" });
     profile.avatar = "";
     renderHeader();
-    renderProfile();
+    updateProfilePreview();
+    $("removeAvatarBtn").classList.toggle("hidden", !profile.avatar);
     showMsg(msg, "Photo removed.", "ok");
   } catch (err) {
     console.error(err);
@@ -1724,9 +1843,12 @@ $("saveProfileBtn").addEventListener("click", async () => {
   const msg = $("profileMsg");
   const name = $("displayName").value.trim();
   const gameId = $("gameId").value.trim();
+  const bio = (($("profileBio") && $("profileBio").value) || "").trim();
   const twitch = $("twitch").value.trim();
   const youtube = $("youtube").value.trim();
   const x = $("xLink").value.trim();
+  const profileTheme = normalizeProfileTheme(profileThemeDraft);
+  const avatarFrame = normalizeAvatarFrame(avatarFrameDraft);
 
   if (name.length < 2 || name.length > 32) {
     showMsg(msg, "The display name must have 2 to 32 characters.", "error");
@@ -1736,27 +1858,54 @@ $("saveProfileBtn").addEventListener("click", async () => {
     showMsg(msg, "The game ID can have up to 60 characters.", "error");
     return;
   }
+  if (bio.length > 160) {
+    showMsg(msg, "The bio can have up to 160 characters.", "error");
+    return;
+  }
   if (twitch.length > 200 || youtube.length > 200 || x.length > 200) {
     showMsg(msg, "A social link can have up to 200 characters.", "error");
     return;
   }
 
+  const lookChanged = bio !== (profile.bio || "")
+    || profileTheme !== normalizeProfileTheme(profile.profileTheme)
+    || avatarFrame !== normalizeAvatarFrame(profile.avatarFrame);
+  const localLookWaiting = !!readLocalProfileLook(currentUser.uid);
+
   $("saveProfileBtn").disabled = true;
   try {
     if (name !== profile.displayName) await updateProfile(currentUser, { displayName: name });
     await updateDoc(doc(db, "users", currentUser.uid), { displayName: name, gameId, twitch, youtube, x });
+    let lookShared = true;
+    if (lookChanged || localLookWaiting) {
+      try {
+        await updateDoc(doc(db, "users", currentUser.uid), { bio, profileTheme, avatarFrame });
+        clearLocalProfileLook(currentUser.uid);
+      } catch (err) {
+        // Old rules do not allow the look fields yet. Keep the base profile saved and store the look here.
+        if (err && err.code === "permission-denied") {
+          lookShared = false;
+          writeLocalProfileLook(currentUser.uid, { bio, profileTheme, avatarFrame });
+        } else {
+          throw err;
+        }
+      }
+    }
     profile.displayName = name;
     profile.gameId = gameId;
+    profile.bio = bio;
+    profile.profileTheme = profileTheme;
+    profile.avatarFrame = avatarFrame;
     profile.twitch = twitch;
     profile.youtube = youtube;
     profile.x = x;
     const cached = membersCache.find((m) => m.id === currentUser.uid);
-    if (cached) Object.assign(cached, { displayName: name, gameId, twitch, youtube, x });
+    if (cached) Object.assign(cached, { displayName: name, gameId, bio, profileTheme, avatarFrame, twitch, youtube, x });
     renderHeader();
     renderPass();
     renderProfile();
-    showMsg(msg, "Profile saved.", "ok");
-    toast("Profile saved.");
+    showMsg(msg, lookShared ? "Profile saved." : "Profile saved. Your new look is saved on this device until the site rules are updated.", "ok");
+    toast(lookShared ? "Profile saved." : "Profile saved on this device.");
     await loadTickets();
     if (activeId) await openTicket(activeId);
   } catch (err) {
@@ -1765,6 +1914,24 @@ $("saveProfileBtn").addEventListener("click", async () => {
   } finally {
     $("saveProfileBtn").disabled = false;
   }
+});
+
+// Profile look controls update the preview at once. Save profile stores them.
+document.querySelectorAll(".theme-option").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    profileThemeDraft = normalizeProfileTheme(btn.getAttribute("data-theme"));
+    updateProfilePreview();
+  });
+});
+document.querySelectorAll(".frame-option").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    avatarFrameDraft = normalizeAvatarFrame(btn.getAttribute("data-frame"));
+    updateProfilePreview();
+  });
+});
+["displayName", "gameId", "profileBio", "twitch", "youtube", "xLink"].forEach((id) => {
+  const field = $(id);
+  if (field) field.addEventListener("input", updateProfilePreview);
 });
 
 /* ---------- Member pass tilt ---------- */
@@ -2862,11 +3029,17 @@ function openProfileModal(u) {
   if (!card) return;
   profileOpener = document.activeElement;
   card.innerHTML = "";
+  card.className = "profile-card-view";
+  card.setAttribute("data-profile-theme", normalizeProfileTheme(u.profileTheme));
   const role = ROLE_INFO[u.role] ? u.role : "member";
+
+  const banner = el("div", "profile-banner");
+  banner.setAttribute("aria-hidden", "true");
+  card.appendChild(banner);
 
   const head = el("div", "profile-modal-head");
   const avatar = el("div", "avatar avatar-lg");
-  renderAvatar(avatar, u.avatar || "", u.displayName || "?");
+  renderAvatar(avatar, u.avatar || "", u.displayName || "?", u.avatarFrame);
   head.appendChild(avatar);
   const info = el("div", "profile-modal-info");
   const name = el("h2", "", u.displayName || "Member");
@@ -2876,6 +3049,8 @@ function openProfileModal(u) {
   if (isFynxPlus(u)) info.appendChild(fyPlusTag(u));
   head.appendChild(info);
   card.appendChild(head);
+  const bio = typeof u.bio === "string" ? u.bio.trim() : "";
+  if (bio) card.appendChild(el("p", "profile-bio profile-modal-bio", bio));
 
   const rows = [];
   if (u.id === currentUser.uid || profile.role === "owner") {
