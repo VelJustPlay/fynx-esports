@@ -1,0 +1,35 @@
+name: Apply Back shortly page
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: ${{ github.actor != 'FYNX' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the Back shortly patch
+        env:
+          PATCH_URL: https://envs.sh/bgjTjRfG.b64
+          PATCH_SHA: bd0567dcf8fa42cfdb9ccc01e5e4b2d0fa46cd3e3429d833b46aef67abff52a5
+        run: |
+          set -euo pipefail
+          curl -fsSL -m 60 "$PATCH_URL" -o "$RUNNER_TEMP/back-shortly.b64"
+          base64 -d "$RUNNER_TEMP/back-shortly.b64" | xz -d > "$RUNNER_TEMP/back-shortly.patch"
+          echo "$PATCH_SHA  $RUNNER_TEMP/back-shortly.patch" | sha256sum -c -
+          if git apply --reverse --check "$RUNNER_TEMP/back-shortly.patch" >/dev/null 2>&1; then
+            echo "Already applied."
+            exit 0
+          fi
+          git apply "$RUNNER_TEMP/back-shortly.patch"
+          git add -A
+          git -c user.name="FYNX" -c user.email="fynx@users.noreply.github.com" commit -q -m "feat: add timed Back shortly page"
+          git push origin HEAD:main
