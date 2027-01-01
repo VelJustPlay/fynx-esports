@@ -47,6 +47,7 @@ A static website for the FYNX Esports team.
 | `dashboard.html` | Dashboard sections: overview (member pass), tickets and replies, events, clubs, shop (FYNX+ Premium), members, profile, account delete |
 | `chat.html` | Messages: team chat and private one-to-one messages |
 | `404.html` | **Page not found** page (GitHub Pages shows it for missing links) |
+| `js/fx.js` | Small visual touches loaded with `js/ui.js` on every page. No account data, no network calls, no saved files, no rules. |
 | `firestore.rules` | Security rules for Cloud Firestore |
 | `firebase-config.js` | Your Firebase web app config (paste it here) |
 
