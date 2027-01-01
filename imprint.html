@@ -18,6 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css?v=2.1.17">
+  <link rel="stylesheet" href="css/glass.css?v=2.1.17">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to main content</a>
@@ -32,15 +33,26 @@
       </button>
       <nav class="nav-links" id="navLinks" aria-label="Main menu">
         <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard</a>
         <a href="login.html">Log in</a>
+        <a href="dashboard.html">Dashboard</a>
       </nav>
     </div>
   </header>
 
   <main class="legal-page" id="mainContent">
     <div class="container">
-      <div class="panel legal-card">
+      <nav class="legal-tabs" aria-label="Legal pages">
+        <a class="active" href="imprint.html" aria-current="page">Legal notice</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+      <div class="legal-layout">
+        <aside class="legal-toc" id="legalTocBox" aria-label="On this page">
+          <p class="legal-toc-title">On this page</p>
+          <nav id="legalToc"></nav>
+          <a class="legal-top-link" href="#mainContent">Back to top</a>
+        </aside>
+        <div class="panel legal-card">
         <span class="eyebrow">Legal</span>
         <h1>Legal notice</h1>
         <p class="legal-updated">Last updated: 22 December 2026</p>
@@ -68,6 +80,7 @@
 
         <h2>Copyright</h2>
         <p>The FYNX name, logo and site content belong to FYNX Esports. Do not copy or use them without permission.</p>
+        </div>
       </div>
     </div>
   </main>
