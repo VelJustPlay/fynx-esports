@@ -98,7 +98,7 @@ function formatWorth(value) {
 function fillWorthNode(node, value) {
   node.textContent = "";
   const coin = document.createElement("img");
-  coin.src = "assets/coin.svg?v=2.1.18";
+  coin.src = "assets/coin.svg?v=2.1.19";
   coin.alt = "";
   coin.className = "coin-icon";
   coin.width = 18;
@@ -697,7 +697,7 @@ async function renderPassBlob() {
     try { await document.fonts.ready; } catch (err) {}
   }
   const imgs = await Promise.all([
-    loadCanvasImage("assets/coin.svg?v=2.1.18"),
+    loadCanvasImage("assets/coin.svg?v=2.1.19"),
     loadCanvasImage("assets/logo.png")
   ]);
   const coin = imgs[0];
@@ -1392,7 +1392,7 @@ function seasonTopList(title, list, coin, valueText) {
     const val = el("span", "season-top-val");
     if (coin) {
       const img = document.createElement("img");
-      img.src = "assets/coin.svg?v=2.1.18";
+      img.src = "assets/coin.svg?v=2.1.19";
       img.alt = "";
       img.className = "coin-icon";
       img.width = 14;
