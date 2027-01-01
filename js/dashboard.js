@@ -3493,10 +3493,15 @@ function isGlobalOwner() {
   return profile.role === "owner";
 }
 
+// The club owner picked by the global Owner for one club.
+function isClubOwnerClub(c) {
+  return !!c && !!currentUser && !!c.ownerId && c.ownerId === currentUser.uid;
+}
+
 // Who can manage a club: global Owner/Admin, or the club owner picked by the global Owner.
 function canManageClub(c) {
   if (canManageRoles) return true;
-  return !!c && !!currentUser && !!c.ownerId && c.ownerId === currentUser.uid;
+  return isClubOwnerClub(c);
 }
 
 // The club builder saves its lists as small arrays on the club document.
@@ -3642,7 +3647,7 @@ async function loadClubData(clubId) {
     getDocs(collection(db, "clubs", clubId, "leagues")),
     getDocs(collection(db, "clubs", clubId, "results")),
     canManageClub(clubById(clubId)) ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] }),
-    getDocs(collection(db, "clubs", clubId, "announcements"))
+    (clubMembership[clubId] || isClubOwnerClub(clubById(clubId))) ? getDocs(collection(db, "clubs", clubId, "announcements")) : Promise.resolve({ docs: [] })
   ]);
   clubMembers[clubId] = snaps[0].docs.map((d) => ({ id: d.id, ...d.data() }));
   clubLeagues[clubId] = snaps[1].docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -4888,12 +4893,13 @@ function renderClubManagePanels(root, clubId) {
   }
   root.appendChild(resPanel);
 
-  // Announcements: club owner, global Owner and Admin post them. Members see a red dot until they open the club page.
+  // Announcements: only the club owner of this club posts them. Members see a red dot until they open the club page.
+  if (isClubOwnerClub(club)) {
   const annPanel = el("section", "panel club-panel");
   const anhead = el("div", "club-panel-head");
   anhead.appendChild(el("h3", "club-panel-title", "Announcements"));
   annPanel.appendChild(anhead);
-  annPanel.appendChild(el("p", "club-panel-sub", "Post an announcement for all club members. Members see a red dot on Clubs and on the club card until they open the club page."));
+  annPanel.appendChild(el("p", "club-panel-sub", "Only you, the club owner of this club, post announcements. Members see a red dot on Clubs and on the club card until they open the club page."));
   const annForm = el("form", "club-form");
   annForm.noValidate = true;
   const annTitleField = el("div", "field");
@@ -4961,6 +4967,7 @@ function renderClubManagePanels(root, clubId) {
     }));
   }
   root.appendChild(annPanel);
+  }
 }
 
 /* ----- Club builder: the club owner edits the club page ----- */
