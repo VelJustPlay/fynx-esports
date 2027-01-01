@@ -1363,7 +1363,7 @@ async function startNewSeason() {
   const finishing = seasonNumber;
   const ok = window.confirm(
     `Start season ${finishing + 1}? The results of season ${finishing} go to the history list. ` +
-    "The worth and the streak of every member go back to 0. This cannot be undone."
+    "The worth of every member goes back to 0. Streaks stay. This cannot be undone."
   );
   if (!ok) return;
   btn.disabled = true;
@@ -1409,17 +1409,12 @@ async function startNewSeason() {
       streak: streakTop
     });
 
-    // 2. Reset the worth and the streak of every member who has one. Batches of 400 writes.
-    const reset = users.filter((u) =>
-      normalizeWorth(u.worth) > 0 ||
-      normalizeStreak(u.streak) > 0 ||
-      normalizeStreak(u.bestStreak) > 0 ||
-      (typeof u.lastStreakDay === "string" && u.lastStreakDay !== "")
-    );
+    // 2. Reset the worth of every member who has one. Streaks stay. Batches of 400 writes.
+    const reset = users.filter((u) => normalizeWorth(u.worth) > 0);
     for (let i = 0; i < reset.length; i += 400) {
       const batch = writeBatch(db);
       reset.slice(i, i + 400).forEach((u) => {
-        batch.update(doc(db, "users", u.id), { worth: 0, streak: 0, bestStreak: 0, lastStreakDay: "" });
+        batch.update(doc(db, "users", u.id), { worth: 0 });
       });
       await batch.commit();
     }
@@ -1434,11 +1429,7 @@ async function startNewSeason() {
     // 4. Update this page at once.
     if (reset.some((u) => u.id === currentUser.uid)) {
       profile.worth = 0;
-      profile.streak = 0;
-      profile.bestStreak = 0;
-      profile.lastStreakDay = "";
       renderPass();
-      renderStreak();
     }
     await loadMembers();
     toast(`Season ${finishing + 1} started.`);
