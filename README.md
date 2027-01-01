@@ -50,7 +50,7 @@ A static website for the FYNX Esports team.
 | `404.html` | **Page not found** page (GitHub Pages shows it for missing links) |
 | `css/glass.css` | Frosted glass redesign layer, loaded after `css/style.css` on every page. It does not touch the **Back shortly** window. |
 | `js/back-shortly.js` | Timed **Back shortly** page, loaded in the head of every page. It starts on 1 January 2027 at 15:00 UTC+1 (14:00 UTC) and stays on until it is removed. While it is on, the page content is hidden and blocked. **Owner preview:** the VelJustPlay account (display name or email `veljustplay`, or the site Owner role) sees a **Hide lock** button on the window. A click shows the site and adds a small **Show lock** button to bring the lock back. The private link `?owner=veljustplay` turns the preview on for one browser. Other visitors do not see the button. The hidden state stays in the browser storage until **Show lock** is used. This is a view toggle, not an access rule; the Firestore rules still protect all account data. No network calls. |
-| `js/fx.js` | Small visual touches loaded with `js/ui.js` on every page. No account data, no network calls, no saved files, no rules. |
+| `js/fx.js` | One hidden New Year surprise, loaded with `js/ui.js` on every page. No account data, no network calls, no saved files, no rules. |
 | `firestore.rules` | Security rules for Cloud Firestore |
 | `firebase-config.js` | Your Firebase web app config (paste it here) |
 

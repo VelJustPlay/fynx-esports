@@ -1,909 +1,334 @@
-// FYNX visual touches.
-// Small effects with no account data, no network calls and no saved files.
-// Loaded by js/ui.js on every page. Nothing here touches Firestore.
+// FYNX hidden New Year surprise.
+// Loaded by js/ui.js on every page. No account data, no network calls, no saved files.
 (function () {
   "use strict";
-  if (window.__fynxFx) return;
-  window.__fynxFx = true;
+  if (window.__fynxNewYear) return;
+  window.__fynxNewYear = true;
 
+  var TRIGGER = "fireworks" + "2027";
+  var active = false;
   var reduce = false;
   try {
     reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   } catch (err) {}
 
-  /* ---------- Styles (one style tag, hidden from the page layout) ---------- */
   var css = [
-    "#eggLayer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; overflow: hidden; }",
-    ".egg-piece { position: fixed; pointer-events: none; user-select: none; line-height: 1; will-change: transform, opacity; }",
-
-    /* Soft aurora bands across the screen. */
-    ".egg-aurora { position: fixed; inset: -20%; z-index: 2147482900; pointer-events: none; mix-blend-mode: screen; opacity: 0; animation: eggAurora 3.4s ease both; background: radial-gradient(38% 48% at 20% 35%, var(--a, #8b5cf6) 0%, transparent 70%), radial-gradient(42% 52% at 78% 30%, var(--b, #22d3ee) 0%, transparent 70%), radial-gradient(46% 48% at 50% 82%, var(--c, #f472b6) 0%, transparent 72%); filter: blur(42px) saturate(1.25); }",
-    "@keyframes eggAurora { 0% { opacity: 0; transform: translate3d(-5%, 3%, 0) scale(1.05) rotate(-2deg); } 22% { opacity: .55; } 55% { opacity: .42; transform: translate3d(4%, -2%, 0) scale(1.12) rotate(2deg); } 100% { opacity: 0; transform: translate3d(-2%, -4%, 0) scale(1.06) rotate(0deg); } }",
-
-    /* Sparkles that burst from a point. */
-    "@keyframes eggBurst { 0% { transform: translate(-50%, -50%) scale(.35); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--sc, 1.15)) rotate(var(--rot, 90deg)); opacity: 0; } }",
-    ".egg-burst { animation: eggBurst var(--dur, .82s) cubic-bezier(.16,.72,.28,1) both; text-shadow: 0 0 12px currentColor, 0 0 26px rgba(255,255,255,.25); }",
-
-    /* Confetti: small glowing paper slips that flutter down. */
-    ".egg-confetti { position: fixed; top: -24px; width: 7px; height: 12px; border-radius: 2px; pointer-events: none; opacity: 0; will-change: transform, opacity; animation: eggConfetti var(--dur, 2.6s) cubic-bezier(.25,.6,.4,1) both; box-shadow: 0 0 8px currentColor; }",
-    "@keyframes eggConfetti { 0% { transform: translate3d(0, -4vh, 0) rotate3d(1, 1, .4, 0deg) scale(.8); opacity: 0; } 10% { opacity: 1; } 55% { transform: translate3d(calc(var(--drift, 0px) * .55), 46vh, 0) rotate3d(1, 1, .4, 420deg) scale(1); opacity: 1; } 100% { transform: translate3d(var(--drift, 0px), 110vh, 0) rotate3d(1, .4, 1, calc(var(--spin, 720deg) + 360deg)) scale(.92); opacity: 0; } }",
-
-    /* Falling glyphs and rising embers. */
-    "@keyframes eggFall { 0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; } 10% { opacity: var(--op, .95); } 88% { opacity: var(--op, .95); } 100% { transform: translate3d(var(--x1, 0px), 110vh, 0) rotate(var(--rot, 180deg)); opacity: 0; } }",
-    "@keyframes eggRise { 0% { transform: translate3d(0, 4vh, 0) scale(.55) rotate(0deg); opacity: 0; } 14% { opacity: var(--op, .95); } 100% { transform: translate3d(var(--x1, 0px), -112vh, 0) scale(1.05) rotate(var(--rot, 24deg)); opacity: 0; } }",
-    ".egg-fall { top: 0; animation: eggFall linear both; text-shadow: 0 0 12px currentColor; }",
-    ".egg-rise { bottom: 0; animation: eggRise linear both; text-shadow: 0 0 14px currentColor; }",
-    ".egg-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px 2px currentColor; }",
-
-    /* Glass toast. */
-    ".egg-toast { position: fixed; left: 50%; bottom: 28px; z-index: 2147483002; pointer-events: none; display: inline-flex; align-items: center; gap: 9px; max-width: min(86vw, 420px); padding: 10px 16px 10px 13px; border-radius: 999px; color: #f7f5ff; font-size: .82rem; font-weight: 600; letter-spacing: .01em; white-space: nowrap; transform: translate(-50%, 12px); opacity: 0; background: linear-gradient(180deg, rgba(34,32,52,.86), rgba(14,13,22,.92)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 14px 38px rgba(0,0,0,.5), 0 0 0 1px rgba(167,139,250,.14) inset, 0 1px 0 rgba(255,255,255,.12) inset; backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); animation: eggToast 2.7s cubic-bezier(.2,.8,.2,1) both; }",
-    ".egg-toast::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #c4b5fd 45%, #7c3aed); box-shadow: 0 0 12px 2px rgba(167,139,250,.75); }",
-    ".egg-toast.egg-toast-quiet { font-size: .76rem; padding: 8px 14px 8px 11px; border-color: rgba(255,255,255,.09); box-shadow: 0 10px 28px rgba(0,0,0,.4); }",
-    ".egg-toast.egg-toast-quiet::before { width: 5px; height: 5px; box-shadow: 0 0 8px 1px rgba(167,139,250,.55); }",
-    "@keyframes eggToast { 0% { opacity: 0; transform: translate(-50%, 14px) scale(.94); } 11%, 86% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -8px) scale(.98); } }",
-
-    /* Floating message with gradient text and a hairline. */
-    ".egg-ghost { position: fixed; left: 50%; top: 40%; z-index: 2147483000; pointer-events: none; text-align: center; width: min(92vw, 720px); padding: 0 12px; font-weight: 800; letter-spacing: .06em; font-size: clamp(1.55rem, 6.2vw, 3.2rem); line-height: 1.05; background: linear-gradient(100deg, #ffffff 0%, #d8ccff 35%, #a5f3fc 65%, #ffffff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(139,92,246,.5)) drop-shadow(0 2px 10px rgba(0,0,0,.55)); animation: eggGhost 2.5s cubic-bezier(.2,.8,.2,1) both, eggShine 2.2s ease both; }",
-    ".egg-ghost small { display: block; margin-top: 10px; font-size: max(.72rem, 13px); font-weight: 600; letter-spacing: .04em; color: rgba(245,243,255,.82); -webkit-text-fill-color: rgba(245,243,255,.82); text-shadow: 0 1px 8px rgba(0,0,0,.6); }",
-    ".egg-ghost::after { content: ''; display: block; width: 64px; height: 1px; margin: 14px auto 0; background: linear-gradient(90deg, transparent, rgba(196,181,253,.9), transparent); box-shadow: 0 0 12px rgba(196,181,253,.8); }",
-    "@keyframes eggGhost { 0% { opacity: 0; transform: translate(-50%, -42%) scale(.94); filter: blur(6px); } 16%, 74% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: blur(0); } 100% { opacity: 0; transform: translate(-50%, -57%) scale(1.03); filter: blur(3px); } }",
-    "@keyframes eggShine { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }",
-
-    /* Light flash and vignette. */
-    ".egg-flash { position: fixed; inset: 0; z-index: 2147482890; pointer-events: none; animation: eggFlash .7s ease both; }",
-    "@keyframes eggFlash { 0% { opacity: .55; } 100% { opacity: 0; } }",
-    ".egg-vignette { position: fixed; inset: 0; z-index: 2147482880; pointer-events: none; animation: eggVignette 3s ease both; background: radial-gradient(120% 90% at 50% 50%, transparent 42%, var(--v, rgba(3,2,12,.78)) 100%); }",
-    "@keyframes eggVignette { 0%, 100% { opacity: 0; } 25%, 70% { opacity: 1; } }",
-
-    /* Shooting star with a soft tail. */
-    ".egg-comet { position: fixed; z-index: 2147482980; pointer-events: none; width: 190px; height: 2px; border-radius: 999px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(191,219,254,.55) 40%, #fff); box-shadow: 0 0 14px rgba(191,219,254,.8); opacity: 0; transform-origin: right center; animation: eggComet var(--dur, 1.25s) cubic-bezier(.2,.6,.3,1) both; }",
-    ".egg-comet::after { content: ''; position: absolute; right: -3px; top: 50%; width: 7px; height: 7px; border-radius: 50%; transform: translateY(-50%); background: #fff; box-shadow: 0 0 16px 4px rgba(191,219,254,.95); }",
-    "@keyframes eggComet { 0% { transform: translate3d(0, 0, 0) rotate(var(--ang, -28deg)) scaleX(.5); opacity: 0; } 14% { opacity: 1; } 100% { transform: translate3d(var(--tx, -128vw), var(--ty, 70vh), 0) rotate(var(--ang, -28deg)) scaleX(1); opacity: 0; } }",
-
-    /* Small brief glint on an element. Hard to notice unless you look. */
-    ".egg-glint { position: fixed; z-index: 2147483001; pointer-events: none; line-height: 1; animation: eggGlint .9s ease both; }",
-    "@keyframes eggGlint { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(0deg); } 35% { opacity: .95; transform: translate(-50%, -50%) scale(1.05) rotate(55deg); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.25) rotate(160deg); } }",
-
-    /* Twinkling stars. */
-    ".egg-twinkle { position: fixed; z-index: 2147482970; pointer-events: none; color: #fde68a; text-shadow: 0 0 10px rgba(253,230,138,.85); animation: eggTwinkle var(--dur, 2.1s) ease-in-out both; }",
-    "@keyframes eggTwinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 50% { opacity: var(--pk, 1); transform: scale(1) rotate(110deg); } }",
-
-    /* Double ripple rings. */
-    ".egg-ripple { position: fixed; z-index: 2147482960; pointer-events: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(196,181,253,.9); box-shadow: 0 0 14px rgba(139,92,246,.55), 0 0 6px rgba(255,255,255,.4) inset; transform: translate(-50%, -50%); animation: eggRipple .95s cubic-bezier(.2,.7,.3,1) both; }",
-    "@keyframes eggRipple { 0% { opacity: .95; transform: translate(-50%, -50%) scale(.2); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(17); } }",
-
-    /* Matrix rain. */
-    ".egg-matrix { position: fixed; inset: 0; z-index: 2147482950; pointer-events: none; overflow: hidden; background: radial-gradient(90% 80% at 50% 40%, rgba(2,10,6,.18), rgba(1,6,3,.72)); animation: eggMatrixFade 2.4s ease both; }",
-    ".egg-matrix span { position: absolute; top: -24vh; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.2; color: #4ade80; text-shadow: 0 0 10px rgba(74,222,128,.65); writing-mode: vertical-rl; letter-spacing: 4px; mask-image: linear-gradient(180deg, transparent, #000 18%, #000 70%, transparent); -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 70%, transparent); animation: eggMatrix linear both; }",
-    "@keyframes eggMatrix { 0% { transform: translateY(0); } 100% { transform: translateY(150vh); } }",
-    "@keyframes eggMatrixFade { 0%, 100% { opacity: 0; } 14%, 80% { opacity: 1; } }",
-
-    /* Element accents. */
-    ".egg-glow { animation: eggGlow 1.5s ease 2; }",
-    "@keyframes eggGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,0); } 50% { box-shadow: 0 0 26px 5px rgba(251,191,36,.55), 0 0 60px 10px rgba(167,139,250,.28); } }",
-    ".egg-hue { animation: eggHue 2s linear; }",
-    "@keyframes eggHue { from { filter: hue-rotate(0deg) saturate(1.1); } to { filter: hue-rotate(360deg) saturate(1.1); } }",
-    ".egg-float { animation: eggFloat 1.8s ease-in-out 2; }",
-    "@keyframes eggFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }",
-
-    /* Glossy sheen sweeping over an element. */
-    ".egg-sheen { position: relative; overflow: hidden; }",
-    ".egg-sheen::after { content: ''; position: absolute; inset: -20% -60%; pointer-events: none; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.55) 50%, transparent 62%); transform: translateX(-70%); animation: eggSheen 1.15s ease both; }",
-    "@keyframes eggSheen { 0% { transform: translateX(-70%); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateX(70%); opacity: 0; } }",
-
-    "@media (prefers-reduced-motion: reduce) { .egg-toast { animation: none !important; opacity: 1 !important; transform: translate(-50%, 0) !important; } .egg-ghost { animation: none !important; opacity: 1 !important; transform: translate(-50%, -50%) !important; filter: none !important; } .egg-piece, .egg-comet, .egg-twinkle, .egg-ripple, .egg-glint, .egg-matrix span, .egg-matrix, .egg-flash, .egg-aurora, .egg-vignette, .egg-confetti { animation: none !important; opacity: 0 !important; } }"
+    "#fxnyLayer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; }",
+    ".fxny-glow { position: absolute; inset: -10%; opacity: 0; background: radial-gradient(58% 52% at 50% 42%, rgba(124, 92, 255, .3), transparent 66%), radial-gradient(46% 42% at 18% 78%, rgba(34, 211, 238, .14), transparent 70%), radial-gradient(46% 42% at 84% 70%, rgba(251, 191, 36, .14), transparent 70%); animation: fxnyGlow 8.2s ease both; }",
+    "@keyframes fxnyGlow { 0%, 100% { opacity: 0; } 16%, 76% { opacity: 1; } }",
+    ".fxny-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }",
+    ".fxny-vignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(96% 86% at 50% 44%, transparent 48%, rgba(4, 3, 14, .68) 100%); animation: fxnyVig 8.2s ease both; }",
+    "@keyframes fxnyVig { 0%, 100% { opacity: 0; } 18%, 78% { opacity: 1; } }",
+    ".fxny-confetti { position: absolute; top: -4vh; width: 7px; height: 12px; border-radius: 2px; pointer-events: none; opacity: 0; will-change: transform, opacity; animation: fxnyConfetti var(--dur, 3s) cubic-bezier(.25, .6, .4, 1) var(--del, 0s) both; box-shadow: 0 0 8px currentColor; }",
+    "@keyframes fxnyConfetti { 0% { transform: translate3d(0, -6vh, 0) rotate3d(1, 1, .4, 0deg) scale(.8); opacity: 0; } 8% { opacity: 1; } 100% { transform: translate3d(var(--drift, 0px), 112vh, 0) rotate3d(1, .5, 1, calc(var(--spin, 720deg) + 360deg)) scale(.92); opacity: 0; } }",
+    ".fxny-title { position: absolute; left: 50%; top: 43%; z-index: 3; width: min(92vw, 920px); padding: 0 12px; text-align: center; opacity: 0; transform: translate(-50%, -50%); animation: fxnyTitle 7s cubic-bezier(.2, .8, .2, 1) .85s both; }",
+    ".fxny-title::before { content: ''; position: absolute; inset: -36% -20%; z-index: -1; background: radial-gradient(50% 50% at 50% 50%, rgba(8, 6, 20, .86), rgba(8, 6, 20, .48) 56%, transparent 80%); filter: blur(16px); }",
+    ".fxny-main { font-family: Rajdhani, Inter, system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 7.6vw, 5.4rem); line-height: .95; letter-spacing: -.01em; background: linear-gradient(100deg, #fff 0%, #fde68a 26%, #c4b5fd 58%, #fff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 26px rgba(167, 139, 250, .55)) drop-shadow(0 4px 18px rgba(0, 0, 0, .6)); animation: fxnyShine 5.4s ease both; }",
+    ".fxny-year { display: block; margin-top: 4px; font-family: Rajdhani, Inter, system-ui, sans-serif; font-weight: 700; font-size: clamp(3.2rem, 12.5vw, 8.8rem); line-height: .86; letter-spacing: .06em; background: linear-gradient(180deg, #fffbe8 0%, #fcd34d 42%, #f59e0b 70%, #fde68a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 32px rgba(251, 191, 36, .5)) drop-shadow(0 6px 20px rgba(0, 0, 0, .65)); }",
+    ".fxny-sub { margin-top: 16px; font-family: Inter, system-ui, sans-serif; font-size: clamp(.82rem, 1.6vw, 1rem); font-weight: 600; letter-spacing: .08em; color: rgba(245, 243, 255, .9); text-shadow: 0 2px 12px rgba(0, 0, 0, .75); }",
+    ".fxny-title::after { content: ''; display: block; width: 130px; height: 1px; margin: 18px auto 0; background: linear-gradient(90deg, transparent, rgba(253, 230, 138, .9), transparent); box-shadow: 0 0 16px rgba(253, 230, 138, .75); }",
+    "@keyframes fxnyTitle { 0% { opacity: 0; transform: translate(-50%, -44%) scale(.92); filter: blur(8px); } 10%, 79% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: blur(0); } 100% { opacity: 0; transform: translate(-50%, -54%) scale(1.03); filter: blur(4px); } }",
+    "@keyframes fxnyShine { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }",
+    "@media (prefers-reduced-motion: reduce) { .fxny-glow, .fxny-vignette { animation: none; opacity: .85; } .fxny-title { animation: none; opacity: 1; filter: none; } .fxny-main { animation: none; } .fxny-confetti { display: none; } }"
   ].join("\n");
 
   function addStyles() {
-    if (document.getElementById("eggStyles")) return;
+    if (document.getElementById("fxnyStyles")) return;
     var st = document.createElement("style");
-    st.id = "eggStyles";
+    st.id = "fxnyStyles";
     st.textContent = css;
     (document.head || document.documentElement).appendChild(st);
   }
 
-  /* ---------- Effects ---------- */
-  var layer = null;
-  function getLayer() {
-    if (!layer || !layer.isConnected) {
-      layer = document.createElement("div");
-      layer.id = "eggLayer";
-      layer.setAttribute("aria-hidden", "true");
-      (document.body || document.documentElement).appendChild(layer);
-    }
-    return layer;
-  }
-
-  function piece(text, cls, style, life) {
-    var s = document.createElement("span");
-    s.className = "egg-piece " + cls;
-    s.textContent = text;
-    if (style) s.setAttribute("style", style);
-    getLayer().appendChild(s);
-    setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, life);
-    return s;
-  }
-
   function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
-  function body() { return document.body || document.documentElement; }
 
-  var FX = {
-    toast: function (text, quiet) {
-      var old = document.querySelectorAll(".egg-toast");
-      for (var i = 0; i < old.length; i++) old[i].remove();
-      var t = document.createElement("div");
-      t.className = "egg-toast" + (quiet ? " egg-toast-quiet" : "");
-      t.textContent = text;
-      body().appendChild(t);
-      setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2750);
-    },
-
-    ghost: function (text, sub) {
-      var old = document.querySelectorAll(".egg-ghost");
-      for (var i = 0; i < old.length; i++) old[i].remove();
-      var g = document.createElement("div");
-      g.className = "egg-ghost";
-      g.appendChild(document.createTextNode(text));
-      if (sub) {
-        var sm = document.createElement("small");
-        sm.textContent = sub;
-        g.appendChild(sm);
-      }
-      body().appendChild(g);
-      setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); }, 2550);
-    },
-
-    burst: function (x, y, chars, count, color, opts) {
-      opts = opts || {};
-      if (reduce) { FX.toast(String(chars[0] || "pop"), true); return; }
-      if (typeof x !== "number") x = window.innerWidth / 2;
-      if (typeof y !== "number") y = window.innerHeight * 0.38;
-      var colors = Array.isArray(color) ? color : (color ? [color] : ["#fde68a", "#c4b5fd", "#fff", "#f9a8d4", "#93c5fd", "#86efac"]);
-      for (var i = 0; i < count; i++) {
-        var a = (Math.PI * 2 * i) / count + Math.random() * 0.5;
-        var d = (opts.dist || 52) + Math.random() * (opts.spread || 110);
-        var size = (opts.min || 11) + ((Math.random() * (opts.max || 11)) | 0);
-        piece(
-          chars[i % chars.length],
-          "egg-burst",
-          "left:" + x + "px;top:" + y + "px;--dx:" + (Math.cos(a) * d).toFixed(1) + "px;--dy:" + (Math.sin(a) * d).toFixed(1) + "px;--rot:" + (((Math.random() * 360) | 0) - 180) + "deg;--sc:" + (0.9 + Math.random() * 0.45).toFixed(2) + ";--dur:" + (0.7 + Math.random() * 0.3).toFixed(2) + "s;font-size:" + size + "px;color:" + pick(colors) + ";",
-          1150
-        );
-      }
-    },
-
-    centerBurst: function (chars, count, color, opts) {
-      FX.burst(window.innerWidth / 2, window.innerHeight * 0.36, chars, count, color, opts);
-    },
-
-    fireworks: function (n, chars, colors) {
-      if (reduce) { FX.toast("✦"); return; }
-      var total = n || 3;
-      for (var k = 0; k < total; k++) {
-        (function (k) {
-          setTimeout(function () {
-            FX.burst(
-              window.innerWidth * (0.2 + Math.random() * 0.6),
-              window.innerHeight * (0.18 + Math.random() * 0.34),
-              chars || ["✦", "✧", "·", "×"],
-              16 + ((Math.random() * 8) | 0),
-              colors
-            );
-          }, k * 340 + Math.random() * 160);
-        })(k);
-      }
-    },
-
-    rain: function (chars, count, opts) {
-      opts = opts || {};
-      if (reduce) { FX.toast(String(chars[0] || "✦"), true); return; }
-      var dur = opts.dur || 2800;
-      var spread = opts.spread || 800;
-      var colors = opts.colors || ["#fde68a", "#c4b5fd", "#fff", "#f9a8d4", "#93c5fd", "#86efac"];
-      for (var i = 0; i < count; i++) {
-        var size = (opts.min || 13) + Math.random() * ((opts.max || 24) - (opts.min || 13));
-        var delay = Math.random() * spread;
-        var life = dur + delay + 250;
-        piece(
-          chars[i % chars.length],
-          "egg-fall",
-          "left:" + (Math.random() * 98) + "vw;--x1:" + ((Math.random() * 16) - 8).toFixed(1) + "vw;--rot:" + (((Math.random() * 540) | 0) - 270) + "deg;--op:" + ((opts.op || 0.55) + Math.random() * 0.45).toFixed(2) + ";font-size:" + size.toFixed(0) + "px;color:" + pick(colors) + ";animation-duration:" + (dur + Math.random() * 700).toFixed(0) + "ms;animation-delay:" + delay.toFixed(0) + "ms;",
-          life
-        );
-      }
-    },
-
-    snow: function (count, durBase) {
-      if (reduce) { FX.toast("❄", true); return; }
-      var n = count || 26;
-      for (var i = 0; i < n; i++) {
-        var size = 3 + Math.random() * 4;
-        var delay = Math.random() * 1400;
-        var dur = (durBase || 3600) + Math.random() * 1800;
-        piece(
-          "",
-          "egg-fall egg-dot",
-          "left:" + (Math.random() * 100) + "vw;width:" + size.toFixed(1) + "px;height:" + size.toFixed(1) + "px;--x1:" + ((Math.random() * 18) - 9).toFixed(1) + "vw;--op:" + (0.5 + Math.random() * 0.45).toFixed(2) + ";color:" + pick(["#e0f2fe", "#ffffff", "#bae6fd"]) + ";animation-duration:" + dur.toFixed(0) + "ms;animation-delay:" + delay.toFixed(0) + "ms;",
-          dur + delay + 250
-        );
-      }
-    },
-
-    rise: function (chars, count, opts) {
-      opts = opts || {};
-      if (reduce) { FX.toast(String(chars[0] || "✦"), true); return; }
-      var dur = opts.dur || 2600;
-      var color = opts.color || pick(["#fde68a", "#c4b5fd", "#f9a8d4", "#fff", "#fca5a5"]);
-      for (var i = 0; i < count; i++) {
-        var size = (opts.min || 14) + Math.random() * ((opts.max || 26) - (opts.min || 14));
-        var delay = Math.random() * 750;
-        var life = dur + delay + 250;
-        piece(
-          chars[i % chars.length],
-          "egg-rise",
-          "left:" + (Math.random() * 94) + "vw;--x1:" + ((Math.random() * 14) - 7).toFixed(1) + "vw;--rot:" + (((Math.random() * 70) | 0) - 35) + "deg;--op:" + ((opts.op || 0.55) + Math.random() * 0.45).toFixed(2) + ";font-size:" + size.toFixed(0) + "px;color:" + pick(opts.colors || [color, "#fff", "#fde68a"]) + ";animation-duration:" + (dur + Math.random() * 700).toFixed(0) + "ms;animation-delay:" + delay.toFixed(0) + "ms;",
-          life + delay
-        );
-      }
-    },
-
-    embers: function (count) {
-      if (reduce) return;
-      var n = count || 20;
-      for (var i = 0; i < n; i++) {
-        var size = 3 + Math.random() * 4;
-        var delay = Math.random() * 900;
-        var dur = 2300 + Math.random() * 1400;
-        piece(
-          "",
-          "egg-rise egg-dot",
-          "left:" + (Math.random() * 100) + "vw;width:" + size.toFixed(1) + "px;height:" + size.toFixed(1) + "px;--x1:" + ((Math.random() * 10) - 5).toFixed(1) + "vw;--op:" + (0.55 + Math.random() * 0.45).toFixed(2) + ";color:" + pick(["#fb923c", "#fbbf24", "#f87171"]) + ";animation-duration:" + dur.toFixed(0) + "ms;animation-delay:" + delay.toFixed(0) + "ms;",
-          dur + delay + 250
-        );
-      }
-    },
-
-    confetti: function (count, colors) {
-      if (reduce) { FX.toast("✦", true); return; }
-      var n = count || 30;
-      var cols = colors || ["#a78bfa", "#f472b6", "#fbbf24", "#34d399", "#60a5fa", "#ffffff"];
-      var host = getLayer();
-      for (var i = 0; i < n; i++) {
-        var c = document.createElement("i");
-        c.className = "egg-confetti";
-        var dur = 2.3 + Math.random() * 1.3;
-        var delay = Math.random() * 450;
-        c.style.cssText = "left:" + (Math.random() * 100) + "vw;background:" + pick(cols) + ";color:" + pick(cols) + ";--drift:" + ((Math.random() * 180) - 90).toFixed(0) + "px;--spin:" + ((Math.random() * 540) | 0) + "deg;--dur:" + dur.toFixed(2) + "s;animation-delay:" + delay.toFixed(0) + "ms;" + (Math.random() < 0.3 ? "width:5px;height:5px;border-radius:50%;" : "");
-        host.appendChild(c);
-        (function (node) { setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, (dur + delay / 1000 + 0.4) * 1000); })(c);
-      }
-    },
-
-    aurora: function (colors) {
-      if (reduce) return;
-      var a = document.createElement("div");
-      a.className = "egg-aurora";
-      var c = colors || ["#8b5cf6", "#22d3ee", "#f472b6"];
-      a.style.setProperty("--a", c[0] || "#8b5cf6");
-      a.style.setProperty("--b", c[1] || "#22d3ee");
-      a.style.setProperty("--c", c[2] || "#f472b6");
-      body().appendChild(a);
-      setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 3600);
-    },
-
-    flash: function (color) {
-      if (reduce) return;
-      var f = document.createElement("div");
-      f.className = "egg-flash";
-      f.style.background = color || "rgba(196,181,253,.32)";
-      body().appendChild(f);
-      setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 760);
-    },
-
-    vignette: function (color, ms) {
-      if (reduce) return;
-      var v = document.createElement("div");
-      v.className = "egg-vignette";
-      if (color) v.style.setProperty("--v", color);
-      body().appendChild(v);
-      setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, ms || 3100);
-    },
-
-    comet: function (delay) {
-      if (reduce) return;
-      var c = document.createElement("div");
-      c.className = "egg-comet";
-      var top = 4 + Math.random() * 30;
-      var right = -20 - Math.random() * 40;
-      c.style.top = top + "vh";
-      c.style.right = right + "vw";
-      c.style.setProperty("--ang", (-24 - Math.random() * 14).toFixed(1) + "deg");
-      c.style.setProperty("--tx", (-70 - Math.random() * 45).toFixed(0) + "vw");
-      c.style.setProperty("--ty", (34 + Math.random() * 30).toFixed(0) + "vh");
-      c.style.setProperty("--dur", (1.0 + Math.random() * 0.45).toFixed(2) + "s");
-      if (delay) c.style.animationDelay = delay + "ms";
-      body().appendChild(c);
-      setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, (delay || 0) + 1700);
-    },
-
-    shootingStars: function (n) {
-      if (reduce) return;
-      var total = n || 2;
-      for (var i = 0; i < total; i++) FX.comet(i * 260 + Math.random() * 200);
-    },
-
-    starfield: function (count, peak) {
-      if (reduce) return;
-      var n = count || 24;
-      for (var i = 0; i < n; i++) {
-        piece(
-          pick(["✦", "✧", "·", "⋆"]),
-          "egg-twinkle",
-          "left:" + (Math.random() * 96) + "vw;top:" + (Math.random() * 92) + "vh;font-size:" + (8 + Math.random() * 13).toFixed(0) + "px;color:" + pick(["#fde68a", "#e0e7ff", "#bae6fd", "#fff"]) + ";--dur:" + (1.6 + Math.random() * 1.4).toFixed(2) + "s;--pk:" + (peak || 1) + ";animation-delay:" + (Math.random() * 1000).toFixed(0) + "ms;",
-          3600
-        );
-      }
-    },
-
-    matrix: function () {
-      if (reduce) { FX.toast("0 1 0 1"); return; }
-      var box = document.createElement("div");
-      box.className = "egg-matrix";
-      var chars = "01FYNX01LIVE01";
-      for (var col = 0; col < 18; col++) {
-        var s = document.createElement("span");
-        var txt = "";
-        for (var j = 0; j < 24; j++) txt += chars.charAt((Math.random() * chars.length) | 0);
-        s.textContent = txt;
-        s.style.left = (col * 5.7 + Math.random() * 2) + "vw";
-        s.style.animationDuration = (1.5 + Math.random() * 0.9).toFixed(2) + "s";
-        s.style.animationDelay = (Math.random() * 0.3).toFixed(2) + "s";
-        s.style.opacity = (0.28 + Math.random() * 0.5).toFixed(2);
-        box.appendChild(s);
-      }
-      body().appendChild(box);
-      setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 2600);
-    },
-
-    ripple: function (x, y, count) {
-      if (reduce) return;
-      if (typeof x !== "number") { x = window.innerWidth / 2; y = window.innerHeight / 2; }
-      var n = count || 2;
-      for (var i = 0; i < n; i++) {
-        (function (i) {
-          setTimeout(function () {
-            var r = document.createElement("div");
-            r.className = "egg-ripple";
-            r.style.left = x + "px";
-            r.style.top = y + "px";
-            body().appendChild(r);
-            setTimeout(function () { if (r.parentNode) r.parentNode.removeChild(r); }, 1050);
-          }, i * 130);
-        })(i);
-      }
-    },
-
-    clouds: function (colors) {
-      if (reduce) return;
-      var cols = colors || ["#c4b5fd", "#f9a8d4", "#fde68a", "#93c5fd"];
-      for (var i = 0; i < 8; i++) {
-        var size = 30 + Math.random() * 60;
-        var dur = 2.6 + Math.random() * 1.2;
-        var s = document.createElement("span");
-        s.className = "egg-piece egg-burst";
-        s.textContent = "●";
-        s.style.cssText = "left:" + (Math.random() * 100) + "vw;top:" + (10 + Math.random() * 80) + "vh;font-size:" + size.toFixed(0) + "px;color:" + pick(cols) + ";opacity:.26;filter:blur(" + (10 + Math.random() * 14).toFixed(0) + "px);--dx:" + ((Math.random() * 60) - 30).toFixed(0) + "px;--dy:" + ((Math.random() * 30) - 15).toFixed(0) + "px;--dur:" + dur.toFixed(2) + "s;";
-        getLayer().appendChild(s);
-        (function (node, life) { setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, life); })(s, (dur + 0.3) * 1000);
-      }
-    },
-
-    glint: function (sel, color) {
-      if (reduce) return;
-      var el = typeof sel === "string" ? document.querySelector(sel) : sel;
-      var x = window.innerWidth / 2, y = window.innerHeight * 0.4;
-      if (el && el.getBoundingClientRect) {
-        var r = el.getBoundingClientRect();
-        if (r.width || r.height) { x = r.left + r.width / 2; y = r.top + r.height / 2; }
-      }
-      var g = document.createElement("span");
-      g.className = "egg-glint";
-      g.textContent = "✦";
-      g.style.cssText = "left:" + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;font-size:" + (13 + Math.random() * 7).toFixed(0) + "px;color:" + (color || "#fde68a") + ";text-shadow:0 0 10px currentColor;";
-      body().appendChild(g);
-      setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); }, 1050);
-    },
-
-    pulse: function (sel, cls, ms) {
-      if (reduce) return;
-      var els = typeof sel === "string" ? document.querySelectorAll(sel) : [sel];
-      for (var i = 0; i < els.length; i++) {
-        (function (el) {
-          if (!el || !el.classList) return;
-          el.classList.remove(cls);
-          void el.offsetWidth;
-          el.classList.add(cls);
-          setTimeout(function () { el.classList.remove(cls); }, ms || 1200);
-        })(els[i]);
-      }
-    },
-
-    sheen: function (sel) {
-      if (reduce) return;
-      FX.pulse(sel, "egg-sheen", 1300);
-    }
-  };
-
-  /* ---------- Helpers for egg definitions ---------- */
-  function atPoint(ctx) { return ctx && typeof ctx.x === "number" ? ctx : null; }
-  function tapBurst(chars, n, color) {
-    return function (ctx) {
-      if (atPoint(ctx)) FX.burst(ctx.x, ctx.y, chars, n, color);
-      else FX.centerBurst(chars, n, color);
-    };
-  }
-
-  /* ---------- The extras (50) ---------- */
-  var EGGS = [
-
-    // Typed rare words (outside form fields). No common words.
-    { id: "word-klyro", t: "type", seq: "klyro", run: function () { FX.shootingStars(1); } },
-    { id: "word-axion", t: "type", seq: "axion", run: function () { FX.burst(window.innerWidth * 0.5, window.innerHeight * 0.36, ["✦", "·", "✧"], 8, ["#93c5fd", "#c4b5fd", "#fff"], { dist: 34, spread: 62, max: 9 }); } },
-    { id: "word-clutch", t: "type", seq: "clutch", run: function () { FX.flash("rgba(196,181,253,.2)"); FX.glint(".brand-logo", "#c4b5fd"); } },
-    { id: "word-checkpoint", t: "type", seq: "checkpoint", run: function () { FX.embers(7); } },
-    { id: "word-poleposition", t: "type", seq: "poleposition", run: function () { FX.sheen(".brand-name"); FX.glint(".brand-logo"); } },
-    { id: "word-midnight", t: "type", seq: "midnight", run: function () { FX.starfield(18, 0.8); FX.ghost("midnight", "the quiet hours"); } },
-    { id: "word-aurora", t: "type", seq: "aurora", run: function () { FX.aurora(["#34d399", "#22d3ee", "#a78bfa"]); } },
-    { id: "word-spectrum", t: "type", seq: "spectrum", run: function () { FX.confetti(24, ["#f87171", "#fb923c", "#fbbf24", "#34d399", "#60a5fa", "#a78bfa"]); FX.pulse(".site-header", "egg-hue", 2000); } },
-    { id: "word-sapphire", t: "type", seq: "sapphire", run: function () { FX.glint(".site-header", "#38bdf8"); FX.glint(".brand-logo", "#818cf8"); } },
-    { id: "word-cipher", t: "type", seq: "cipher", run: function () { FX.matrix(); } },
-    { id: "word-quasar", t: "type", seq: "quasar", run: function () { FX.flash("rgba(224,231,255,.3)"); FX.centerBurst(["✦", "✧", "◆"], 18, ["#fff", "#bae6fd", "#c4b5fd"]); FX.comet(); } },
-    { id: "word-champion", t: "type", seq: "champion", run: function () { FX.confetti(38); FX.sheen(".brand-logo"); FX.ghost("CHAMPION", "top of the list"); } },
-
-    // Typed number codes.
-    { id: "num-1337", t: "type", seq: "1337", run: function () { FX.ghost("1337", "old internet magic"); FX.centerBurst(["1", "3", "7", "✦"], 12, ["#86efac", "#fff"]); } },
-    { id: "num-9001", t: "type", seq: "9001", run: function () { FX.vignette("rgba(248,113,113,.35)", 2200); FX.ghost("9001", "over nine thousand"); } },
-    { id: "num-1024", t: "type", seq: "1024", run: function () { FX.centerBurst(["■", "□", "▪"], 10, ["#93c5fd", "#c4b5fd", "#fff"], { dist: 30, spread: 55, max: 10 }); FX.toast("powers of two", true); } },
-    { id: "num-314159", t: "type", seq: "314159", run: function () { FX.ripple(window.innerWidth / 2, window.innerHeight * 0.42, 2); FX.ghost("π", "3.14159..."); } },
-
-    // The old arrow code.
-    { id: "keys-konami", t: "keys", keys: ["arrowup", "arrowup", "arrowdown", "arrowdown", "arrowleft", "arrowright", "arrowleft", "arrowright", "b", "a"], run: function () { FX.fireworks(3, ["✦", "✧", "◆", "·"], ["#c4b5fd", "#fbbf24", "#93c5fd", "#fff"]); FX.aurora(["#7c3aed", "#f472b6", "#22d3ee"]); FX.ghost("↑↑↓↓←→←→BA", "old code, new trick"); } },
-
-    // Quiet modifier combos.
-    { id: "combo-ctrl-shift-e", t: "combo", ctrl: true, shift: true, key: "e", run: function () { FX.matrix(); } },
-    { id: "combo-ctrl-shift-k", t: "combo", ctrl: true, shift: true, key: "k", run: function () { FX.comet(); FX.toast("nothing to see here", true); } },
-
-    // Modifier clicks on quiet elements.
-    { id: "altclick-coin", t: "comboClick", sel: ".coin-icon", alt: true, run: function () { FX.glint(".coin-icon", "#fde68a"); FX.starfield(10, 0.55); } },
-    { id: "shiftclick-pass", t: "comboClick", sel: ".pass", shift: true, run: function () { FX.aurora(["#4338ca", "#7c3aed", "#db2777"]); } },
-    { id: "ctrlclick-year", t: "comboClick", sel: "#year", ctrl: true, run: function () { FX.glint("#year", "#c4b5fd"); FX.comet(); } },
-
-    // Click counts: only a fast run of many taps on one quiet item counts.
-    { id: "click-h1-14", t: "click", sel: "h1", n: 14, run: tapBurst(["✦", "◆"], 10, "#c4b5fd") },
-    { id: "click-h1-21", t: "click", sel: "h1", n: 21, run: function () { FX.ghost("TITLE MASTER", "patience pays"); FX.confetti(22); } },
-    { id: "click-h2-18", t: "click", sel: "h2", n: 18, run: function () { FX.rise(["✦", "✧", "⋆"], 9, { op: 0.5 }); } },
-    { id: "click-year-12", t: "click", sel: "#year", n: 12, run: function () { FX.comet(); FX.toast("time flies", true); } },
-    { id: "click-coin-18", t: "click", sel: ".coin-icon", n: 18, run: function () { FX.rise(["✦", "◆", "✧"], 10, { colors: ["#fde68a", "#fbbf24", "#fff"], op: 0.55 }); FX.glint(".coin-icon"); } },
-    { id: "click-pass-20", t: "click", sel: ".pass", n: 20, run: function () { FX.pulse(".pass", "egg-hue", 2000); FX.sheen(".pass"); FX.confetti(14); } },
-    { id: "click-avatar-11", t: "click", sel: ".avatar", n: 11, run: function () { FX.pulse(".avatar", "egg-float", 1900); FX.glint(".avatar", "#f9a8d4"); } },
-    { id: "click-card-15", t: "click", sel: ".club-card", n: 15, run: function () { FX.sheen(".club-card"); FX.embers(10); } },
-
-    // Double clicks on small, quiet items.
-    { id: "dbl-year", t: "dblclick", sel: "#year", run: function () { FX.comet(); FX.toast("double vision", true); } },
-    { id: "dbl-coin", t: "dblclick", sel: ".coin-icon", run: function (ctx) { FX.ripple(ctx.x, ctx.y, 2); FX.glint(".coin-icon"); } },
-
-    // Long press.
-    { id: "hold-pass", t: "hold", sel: ".pass", ms: 1600, run: function () { FX.pulse(".pass", "egg-glow", 1500); FX.toast("saved for later", true); } },
-    { id: "hold-year", t: "hold", sel: "#year", ms: 2000, run: function () { FX.glint("#year", "#c4b5fd"); FX.comet(); } },
-
-    // Two quick opposite flicks on touch screens (not a normal scroll).
-    { id: "swipe-down", t: "swipe", dir: "down", run: function () { FX.shootingStars(2); FX.ghost("pulling the sky", "a little closer"); } },
-    { id: "swipe-up", t: "swipe", dir: "up", run: function () { FX.rise(["○", "◌", "✦"], 10, { colors: ["#c4b5fd", "#93c5fd", "#fff"] }); FX.toast("up we go", true); } },
-
-    // Long hover.
-    { id: "hover-logo", t: "hover", sel: ".brand-logo", ms: 3200, run: function () { FX.sheen(".brand-logo"); FX.toast("the logo noticed you"); } },
-    { id: "hover-pass", t: "hover", sel: ".pass", ms: 3600, run: function () { FX.pulse(".pass", "egg-glow", 1500); FX.toast("warm...", true); } },
-
-    // Right click on the tiny coin.
-    { id: "right-coin", t: "rightclick", sel: ".coin-icon", run: function () { FX.glint(".coin-icon"); FX.toast("the coin blinked", true); } },
-
-    // Text secrets.
-    { id: "select-phrase", t: "select", word: "fynx esports", run: function () { FX.centerBurst(["✦", "◆"], 10, ["#c4b5fd", "#fff"]); FX.toast("selected: FYNX Esports", true); } },
-    { id: "copy-phrase", t: "copy", word: "fynx esports", run: function () { FX.sheen(".site-footer"); FX.glint(".site-footer", "#93c5fd"); } },
-
-    // Scroll and resize.
-    { id: "scroll-roundtrip", t: "scrollTopAfterBottom", run: function () { FX.shootingStars(1); FX.ghost("back to the top", "like a boss"); } },
-    { id: "resize-twice", t: "resizeTwice", run: function () { FX.glint(".site-header", "#93c5fd"); FX.toast("wiggle room", true); } },
-
-    // Secret multi-finger taps.
-    { id: "tap3", t: "tap", fingers: 3, run: function () { FX.confetti(16); FX.toast("three fingers", true); } },
-    { id: "tap4", t: "tap", fingers: 4, run: function () { FX.aurora(["#a78bfa", "#f472b6", "#22d3ee"]); FX.starfield(16, 0.7); } },
-
-    // Address secrets.
-    { id: "hash-klyro", t: "hash", val: "#fx-klyro", run: function () { FX.shootingStars(1); FX.glint(".brand-logo", "#93c5fd"); } },
-    { id: "query-aurora", t: "query", key: "fx", val: "aurora", run: function () { FX.aurora(["#34d399", "#60a5fa", "#c084fc"]); FX.starfield(14, 0.65); } },
-
-    // Console names (not listed in normal page use).
-    { id: "console-klyro", t: "console", name: "klyro", run: function () { FX.shootingStars(2); FX.toast("klyro from the console", true); } },
-    { id: "console-axion", t: "console", name: "axion", run: function () { FX.centerBurst(["⚡", "✦"], 12, ["#60a5fa", "#fff"]); FX.toast("axion", true); } },
-
-    // One rare date: leap day only (29 February).
-    { id: "date-leap", t: "date", once: true, test: function (d) { return d.getMonth() === 1 && d.getDate() === 29; }, run: function () { FX.snow(22, 4200); FX.ghost("29 February", "a day that almost never comes"); } }
+  // The burst plan: when to launch, where, and which colours to use.
+  var SHOW = [
+    { at: 0.10, x: 0.50, y: 0.30, pal: ["#fcd34d", "#fff7d6", "#a78bfa"], ring: true, speed: 245, count: 86 },
+    { at: 0.60, x: 0.26, y: 0.34, pal: ["#a78bfa", "#c4b5fd", "#67e8f9"], speed: 225, count: 72 },
+    { at: 1.14, x: 0.74, y: 0.27, pal: ["#f9a8d4", "#fcd34d", "#fff"], speed: 230, count: 76 },
+    { at: 1.82, x: 0.40, y: 0.21, pal: ["#67e8f9", "#bae6fd", "#fff"], ring: true, speed: 250, count: 80 },
+    { at: 2.50, x: 0.63, y: 0.36, pal: ["#fcd34d", "#fff7d6", "#f9a8d4"], speed: 235, count: 82 },
+    { at: 3.20, x: 0.22, y: 0.26, pal: ["#a78bfa", "#f0abfc", "#fff"], ring: true, speed: 240, count: 74 },
+    { at: 3.88, x: 0.80, y: 0.31, pal: ["#fcd34d", "#67e8f9", "#fff"], speed: 240, count: 82 },
+    { at: 4.56, x: 0.50, y: 0.23, pal: ["#fcd34d", "#fffbe8", "#a78bfa"], ring: true, speed: 280, count: 104, big: true },
+    { at: 4.78, x: 0.33, y: 0.36, pal: ["#f9a8d4", "#fcd34d", "#fff"], speed: 240, count: 82 },
+    { at: 5.00, x: 0.67, y: 0.34, pal: ["#67e8f9", "#bae6fd", "#fff"], ring: true, speed: 260, count: 90 },
+    { at: 5.84, x: 0.42, y: 0.28, pal: ["#fcd34d", "#a78bfa", "#fffbe8"], speed: 250, count: 86 },
+    { at: 6.22, x: 0.60, y: 0.23, pal: ["#fffbe8", "#fcd34d", "#f9a8d4"], ring: true, speed: 290, count: 100, big: true }
   ];
+  var CONFETTI = ["#fcd34d", "#a78bfa", "#f9a8d4", "#67e8f9", "#6ee7b7", "#ffffff"];
 
-  /* ---------- Engine ---------- */
-  var fired = {};
-  var onceDone = {};
-  function fire(egg, ctx) {
-    if (!egg) return;
-    var now = Date.now();
-    if (fired[egg.id] && now - fired[egg.id] < 1400) return;
-    if (egg.once && onceDone[egg.id]) return;
-    fired[egg.id] = now;
-    if (egg.once) onceDone[egg.id] = true;
-    try { egg.run(ctx || {}); } catch (err) { /* stay quiet */ }
-  }
-
-  function isField(t) {
-    if (!t) return false;
-    var tag = (t.tagName || "").toUpperCase();
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!t.isContentEditable;
-  }
-
-  function isInteractive(t) {
-    return !!(t && t.closest && t.closest("a, button, input, textarea, select, label, summary, [role='button']"));
-  }
-
-  // Keyboard: rare words, number codes, the old arrow code and modifier combos.
-  (function initKeys() {
+  // Extremely hidden trigger: type fireworks2027 outside a form field.
+  (function initTrigger() {
     var typed = "";
-    var hist = [];
     document.addEventListener("keydown", function (e) {
-      if (isField(e.target) || e.isComposing) return;
-      var k = String(e.key || "").toLowerCase();
-      var i, egg;
-
-      for (i = 0; i < EGGS.length; i++) {
-        egg = EGGS[i];
-        if (egg.t !== "combo") continue;
-        if (k !== egg.key) continue;
-        if (!!e.ctrlKey !== !!egg.ctrl || !!e.metaKey || !!e.altKey !== !!egg.alt || !!e.shiftKey !== !!egg.shift) continue;
-        fire(egg);
+      if (active || e.isComposing) return;
+      var t = e.target;
+      if (t) {
+        var tag = (t.tagName || "").toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable) return;
       }
-
-      if (k.indexOf("arrow") === 0 || k.length === 1) {
-        hist.push(k);
-        if (hist.length > 16) hist.shift();
-        for (i = 0; i < EGGS.length; i++) {
-          egg = EGGS[i];
-          if (egg.t !== "keys") continue;
-          if (hist.length < egg.keys.length) continue;
-          var ok = true;
-          for (var j = 0; j < egg.keys.length; j++) {
-            if (hist[hist.length - egg.keys.length + j] !== egg.keys[j]) { ok = false; break; }
-          }
-          if (ok) fire(egg);
-        }
-      }
-
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (k.length === 1 && /[a-z0-9]/.test(k)) {
-        typed = (typed + k).slice(-26);
-        for (i = 0; i < EGGS.length; i++) {
-          egg = EGGS[i];
-          if (egg.t !== "type") continue;
-          if (typed.slice(-egg.seq.length) === egg.seq) fire(egg);
-        }
-      } else if (k === " " || k === "enter" || k === "escape" || k === "backspace" || k === "tab") {
-        typed = "";
-      }
-    }, true);
-  })();
-
-  // Clicks, double clicks and modifier clicks on quiet page parts.
-  (function initClicks() {
-    var counts = {};
-    var lastHit = {};
-    function matched(t, sel) {
-      if (!t || !t.classList) return false;
-      return !!(t.closest && t.closest(sel));
-    }
-    document.addEventListener("click", function (e) {
-      var t = e.target;
-      if (!t) return;
-
-      // Modifier clicks work on any part of the chosen element, even links.
-      for (var m = 0; m < EGGS.length; m++) {
-        var ce = EGGS[m];
-        if (ce.t !== "comboClick") continue;
-        if (!!e.altKey !== !!ce.alt || !!e.shiftKey !== !!ce.shift || !!e.ctrlKey !== !!ce.ctrl || !!e.metaKey) continue;
-        if (t.closest && t.closest(ce.sel)) fire(ce, { el: t.closest(ce.sel), x: e.clientX, y: e.clientY });
-      }
-
-      if (isInteractive(t)) return;
-      var now = Date.now();
-      for (var i = 0; i < EGGS.length; i++) {
-        var egg = EGGS[i];
-        if (egg.t !== "click") continue;
-        if (!matched(t, egg.sel)) continue;
-        // A slow spread of single clicks never counts. Only a quick run of taps does.
-        if (!lastHit[egg.id] || now - lastHit[egg.id] > 12000) counts[egg.id] = 0;
-        lastHit[egg.id] = now;
-        counts[egg.id] = (counts[egg.id] || 0) + 1;
-        if (counts[egg.id] >= egg.n) {
-          counts[egg.id] = 0;
-          fire(egg, { el: (t.closest ? t.closest(egg.sel) : null) || t, x: e.clientX, y: e.clientY });
-        }
-      }
-    }, false);
-
-    document.addEventListener("dblclick", function (e) {
-      var t = e.target;
-      if (!t || !t.closest || isInteractive(t)) return;
-      for (var i = 0; i < EGGS.length; i++) {
-        var egg = EGGS[i];
-        if (egg.t !== "dblclick") continue;
-        if (t.closest(egg.sel)) fire(egg, { el: t.closest(egg.sel), x: e.clientX, y: e.clientY });
-      }
-    }, false);
-  })();
-
-  // Long press (mouse or touch).
-  (function initHold() {
-    var timers = [];
-    function clearAll() {
-      for (var i = 0; i < timers.length; i++) clearTimeout(timers[i].timer);
-      timers = [];
-    }
-    document.addEventListener("pointerdown", function (e) {
-      var t = e.target;
-      if (isInteractive(t) || !t || !t.closest) return;
-      for (var i = 0; i < EGGS.length; i++) {
-        var egg = EGGS[i];
-        if (egg.t !== "hold") continue;
-        var el = t.closest(egg.sel);
-        if (!el) continue;
-        (function (egg, el, x, y) {
-          timers.push({ timer: setTimeout(function () { fire(egg, { el: el, x: x, y: y }); }, egg.ms) });
-        })(egg, el, e.clientX, e.clientY);
-      }
-    }, true);
-    ["pointerup", "pointercancel", "scroll", "touchmove"].forEach(function (ev) {
-      document.addEventListener(ev, clearAll, true);
-    });
-  })();
-
-  // Two quick opposite flicks on touch screens (not a normal page scroll).
-  (function initSwipe() {
-    var start = null;
-    var lastDir = "";
-    var lastAt = 0;
-    document.addEventListener("touchstart", function (e) {
-      if (e.touches && e.touches.length === 1) start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
-      else start = null;
-    }, { passive: true });
-    document.addEventListener("touchend", function (e) {
-      if (!start || !e.changedTouches || !e.changedTouches.length) { start = null; return; }
-      var dx = e.changedTouches[0].clientX - start.x;
-      var dy = e.changedTouches[0].clientY - start.y;
-      var dt = Date.now() - start.t;
-      start = null;
-      if (dt > 500 || Math.abs(dy) < 110 || Math.abs(dy) < Math.abs(dx) * 1.8) return;
-      var dir = dy > 0 ? "down" : "up";
-      var now = Date.now();
-      if (dir !== lastDir && now - lastAt < 1500) {
-        lastDir = "";
-        lastAt = 0;
-        for (var i = 0; i < EGGS.length; i++) {
-          var egg = EGGS[i];
-          if (egg.t === "swipe" && egg.dir === dir) fire(egg);
-        }
+      var k = String(e.key || "").toLowerCase();
+      if (k.length !== 1) {
+        if (k === "enter" || k === "escape" || k === "backspace" || k === "tab") typed = "";
         return;
       }
-      lastDir = dir;
-      lastAt = now;
-    }, { passive: true });
+      typed = (typed + k).slice(-24);
+      if (typed.slice(-TRIGGER.length) === TRIGGER) {
+        typed = "";
+        launch();
+      }
+    }, true);
   })();
 
-  // Secret multi-finger taps on touch screens.
-  (function initTaps() {
-    var starts = {};
-    document.addEventListener("touchstart", function (e) {
-      var n = e.touches ? e.touches.length : 0;
-      if (n < 3) return;
-      starts[n] = { t: Date.now(), x: e.touches[0].clientX, y: e.touches[0].clientY };
-    }, { passive: true });
-    document.addEventListener("touchend", function (e) {
-      if (e.touches && e.touches.length) return;
-      for (var n = 3; n <= 4; n++) {
-        var st = starts[n];
-        if (!st) continue;
-        delete starts[n];
-        if (Date.now() - st.t > 450) continue;
-        var ch = e.changedTouches && e.changedTouches[0];
-        if (ch && (Math.abs(ch.clientX - st.x) > 40 || Math.abs(ch.clientY - st.y) > 40)) continue;
-        for (var i = 0; i < EGGS.length; i++) {
-          var egg = EGGS[i];
-          if (egg.t === "tap" && egg.fingers === n) fire(egg);
-        }
-      }
-    }, { passive: true });
-  })();
+  function launch() {
+    if (active) return;
+    active = true;
+    addStyles();
 
-  // Long hover.
-  (function initHover() {
-    var timers = {};
-    function findEggs(t) {
-      var out = [];
-      if (!t || !t.closest) return out;
-      for (var i = 0; i < EGGS.length; i++) {
-        var egg = EGGS[i];
-        if (egg.t !== "hover") continue;
-        var el = t.closest(egg.sel);
-        if (el) out.push({ egg: egg, el: el });
-      }
-      return out;
+    var layer = document.createElement("div");
+    layer.id = "fxnyLayer";
+    layer.setAttribute("aria-hidden", "true");
+    layer.innerHTML =
+      '<div class="fxny-glow"></div>' +
+      (reduce ? "" : '<canvas class="fxny-canvas"></canvas>') +
+      '<div class="fxny-vignette"></div>' +
+      '<div class="fxny-title">' +
+        '<div class="fxny-main">Happy New Year</div>' +
+        '<span class="fxny-year">2027</span>' +
+        '<div class="fxny-sub">from FYNX Esports</div>' +
+      '</div>';
+    (document.body || document.documentElement).appendChild(layer);
+
+    var timers = [];
+    var raf = 0;
+    var cleanup = function () {
+      for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      active = false;
+    };
+
+    if (reduce) {
+      timers.push(setTimeout(cleanup, 5200));
+      return;
     }
-    document.addEventListener("mouseover", function (e) {
-      var list = findEggs(e.target);
-      for (var i = 0; i < list.length; i++) {
-        var egg = list[i].egg, el = list[i].el;
-        if (e.relatedTarget && el.contains(e.relatedTarget)) continue;
-        clearTimeout(timers[egg.id]);
-        (function (egg, el) {
-          timers[egg.id] = setTimeout(function () { fire(egg, { el: el }); }, egg.ms);
-        })(egg, el);
-      }
-    });
-    document.addEventListener("mouseout", function (e) {
-      var list = findEggs(e.target);
-      for (var i = 0; i < list.length; i++) {
-        var egg = list[i].egg, el = list[i].el;
-        if (e.relatedTarget && el.contains(e.relatedTarget)) continue;
-        clearTimeout(timers[egg.id]);
-      }
-    });
-  })();
 
-  // Right click (the normal menu still opens).
-  document.addEventListener("contextmenu", function (e) {
-    var t = e.target;
-    if (!t || !t.closest) return;
-    for (var i = 0; i < EGGS.length; i++) {
-      var egg = EGGS[i];
-      if (egg.t !== "rightclick") continue;
-      if (t.closest(egg.sel)) fire(egg, { el: t.closest(egg.sel), x: e.clientX, y: e.clientY });
+    // Confetti slips glide down over the whole show.
+    for (var c = 0; c < 48; c++) {
+      var slip = document.createElement("i");
+      slip.className = "fxny-confetti";
+      var col = pick(CONFETTI);
+      var dur = 2.9 + Math.random() * 1.5;
+      var del = 0.7 + Math.random() * 4.4;
+      slip.style.cssText = "left:" + (Math.random() * 100).toFixed(2) + "vw;background:" + col + ";color:" + col +
+        ";--drift:" + ((Math.random() * 190) - 95).toFixed(0) + "px;--spin:" + ((Math.random() * 540) | 0) +
+        "deg;--dur:" + dur.toFixed(2) + "s;--del:" + del.toFixed(2) + "s;" +
+        (Math.random() < 0.32 ? "width:5px;height:5px;border-radius:50%;" : "");
+      layer.appendChild(slip);
     }
-  }, false);
 
-  // Selecting a special phrase.
-  (function initSelection() {
-    var timer = null;
-    document.addEventListener("selectionchange", function () {
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        var s = "";
-        try { s = String(window.getSelection ? window.getSelection() : ""); } catch (err) {}
-        if (!s || s.length > 160) return;
-        var low = s.toLowerCase().replace(/\s+/g, " ");
-        for (var i = 0; i < EGGS.length; i++) {
-          var egg = EGGS[i];
-          if (egg.t !== "select") continue;
-          if (low.indexOf(egg.word) === -1) continue;
-          if (fired[egg.id] && Date.now() - fired[egg.id] < 5000) continue;
-          fire(egg);
-        }
-      }, 420);
-    });
-  })();
-
-  // Copying a special phrase (the normal copy still works).
-  document.addEventListener("copy", function () {
-    var s = "";
-    try { s = String(window.getSelection ? window.getSelection() : ""); } catch (err) {}
-    if (!s) return;
-    var low = s.toLowerCase().replace(/\s+/g, " ");
-    for (var i = 0; i < EGGS.length; i++) {
-      var egg = EGGS[i];
-      if (egg.t !== "copy") continue;
-      if (low.indexOf(egg.word) === -1) continue;
-      fire(egg);
+    var canvas = layer.querySelector(".fxny-canvas");
+    var ctx = canvas.getContext("2d");
+    var w = 0, h = 0, dpr = 1;
+    function sizeCanvas() {
+      w = window.innerWidth || document.documentElement.clientWidth || 1;
+      h = window.innerHeight || document.documentElement.clientHeight || 1;
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = w + "px";
+      canvas.style.height = h + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-  }, true);
+    function onResize() { sizeCanvas(); }
+    sizeCanvas();
+    window.addEventListener("resize", onResize);
 
-  // Scroll round trip and a double width resize.
-  (function initScroll() {
-    var wasBottom = false;
-    var hadBottom = false;
-    window.addEventListener("scroll", function () {
-      var y = window.scrollY || document.documentElement.scrollTop || 0;
-      var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      var atBottom = y >= max - 6;
-      if (atBottom && !wasBottom) hadBottom = true;
-      if (hadBottom && y < 30 && max > 60) {
-        hadBottom = false;
-        for (var j = 0; j < EGGS.length; j++) if (EGGS[j].t === "scrollTopAfterBottom") fire(EGGS[j]);
+    var particles = [];
+    var rockets = [];
+    var flashes = [];
+    var elapsed = 0;
+    var last = 0;
+    var nextShow = 0;
+    var TAU = Math.PI * 2;
+
+    function burst(x, y, pal, opts) {
+      opts = opts || {};
+      var count = opts.count || 78;
+      var base = opts.speed || 240;
+      for (var i = 0; i < count; i++) {
+        var a = (TAU * i) / count + Math.random() * 0.35;
+        var sp = opts.ring
+          ? base * (0.93 + Math.random() * 0.14)
+          : base * (0.2 + Math.pow(Math.random(), 0.55) * 0.92);
+        particles.push({
+          x: x, y: y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0,
+          max: 1.25 + Math.random() * 1.15,
+          size: 1.1 + Math.random() * 2.0,
+          color: pick(pal),
+          grav: 58 + Math.random() * 22,
+          glitter: Math.random() < 0.2,
+          phase: Math.random() * TAU
+        });
       }
-      wasBottom = atBottom;
-    }, { passive: true });
+      flashes.push({ x: x, y: y, life: 0, max: 0.5, r: opts.big ? 135 : 92, color: pal[0] });
+    }
 
-    // Only real width changes count, so phone address-bar show/hide is ignored.
-    var rTimer = null;
-    var rHits = 0;
-    var rFirst = 0;
-    var rLastW = window.innerWidth || 0;
-    window.addEventListener("resize", function () {
-      clearTimeout(rTimer);
-      rTimer = setTimeout(function () {
-        var w = window.innerWidth || 0;
-        if (Math.abs(w - rLastW) < 80) return;
-        var now = Date.now();
-        if (now - rFirst > 1800) { rFirst = now; rHits = 1; } else { rHits++; }
-        rLastW = w;
-        if (rHits === 2) {
-          rHits = 0;
-          for (var i = 0; i < EGGS.length; i++) if (EGGS[i].t === "resizeTwice") fire(EGGS[i]);
-        }
-      }, 220);
-    });
-  })();
+    function launchRocket(plan) {
+      var sx = w * plan.x + (Math.random() * 90 - 45);
+      var sy = h + 16;
+      rockets.push({
+        sx: sx, sy: sy,
+        tx: w * plan.x, ty: h * plan.y,
+        x: sx, y: sy,
+        t: 0,
+        dur: 0.62 + Math.random() * 0.22,
+        pal: plan.pal,
+        ring: plan.ring,
+        speed: plan.speed,
+        count: plan.count,
+        big: plan.big,
+        color: plan.pal[0],
+        px: sx, py: sy,
+        spark: 0
+      });
+    }
 
-  // Add the small style block first so all checks below can show effects.
-  addStyles();
+    function hexA(hex, alpha) {
+      var s = String(hex || "#ffffff").replace("#", "");
+      if (s.length === 3) s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+      var n = parseInt(s, 16);
+      return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
+    }
 
-  // One rare date (29 February).
-  (function initDates() {
-    function check() {
-      var d = new Date();
-      for (var i = 0; i < EGGS.length; i++) {
-        var egg = EGGS[i];
-        if (egg.t !== "date") continue;
-        try { if (egg.test(d)) fire(egg); } catch (err) {}
+    function frame(now) {
+      if (!layer.isConnected) return;
+      if (!last) last = now;
+      var dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      elapsed += dt;
+
+      while (nextShow < SHOW.length && elapsed >= SHOW[nextShow].at) {
+        launchRocket(SHOW[nextShow]);
+        nextShow++;
       }
-    }
-    check();
-    setInterval(check, 30000);
-  })();
 
-  // Address secrets: ?fx=aurora and #fx-klyro.
-  (function initQuery() {
-    var params;
-    try { params = new URLSearchParams(window.location.search || ""); } catch (err) { return; }
-    for (var i = 0; i < EGGS.length; i++) {
-      var egg = EGGS[i];
-      if (egg.t !== "query") continue;
-      if (params.get(egg.key) === egg.val) fire(egg);
-    }
-  })();
+      // Fade old pixels to transparent, so particles leave soft trails over the page.
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighter";
 
-  (function initHash() {
-    function check() {
-      var h = String(window.location.hash || "").toLowerCase();
-      if (!h) return;
-      for (var i = 0; i < EGGS.length; i++) {
-        var egg = EGGS[i];
-        if (egg.t === "hash" && h === egg.val) fire(egg);
+      // Burst flashes.
+      for (var f = flashes.length - 1; f >= 0; f--) {
+        var fl = flashes[f];
+        fl.life += dt;
+        var fa = Math.max(0, 1 - fl.life / fl.max);
+        if (fa <= 0) { flashes.splice(f, 1); continue; }
+        var fr = fl.r * (0.65 + (1 - fa) * 1.4);
+        var rg = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, fr);
+        rg.addColorStop(0, "rgba(255,255,255," + (0.55 * fa).toFixed(3) + ")");
+        rg.addColorStop(0.22, hexA(fl.color, 0.32 * fa));
+        rg.addColorStop(0.55, hexA(fl.color, 0.1 * fa));
+        rg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y, fr, 0, TAU);
+        ctx.fill();
       }
-    }
-    check();
-    window.addEventListener("hashchange", check);
-  })();
 
-  // Console names: klyro() and axion(). Hidden from normal page use.
-  (function initConsole() {
-    for (var i = 0; i < EGGS.length; i++) {
-      var egg = EGGS[i];
-      if (egg.t !== "console") continue;
-      (function (egg) {
-        try {
-          Object.defineProperty(window, egg.name, {
-            value: function () { fire(egg); return "FYNX."; },
-            configurable: true,
-            writable: true,
-            enumerable: false
+      // Rockets and their spark trail.
+      for (var r = rockets.length - 1; r >= 0; r--) {
+        var ro = rockets[r];
+        ro.t += dt;
+        var u = Math.min(1, ro.t / ro.dur);
+        var e = 1 - Math.pow(1 - u, 2.1);
+        ro.px = ro.x;
+        ro.py = ro.y;
+        ro.x = ro.sx + (ro.tx - ro.sx) * e;
+        ro.y = ro.sy + (ro.ty - ro.sy) * e;
+
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = "rgba(255, 246, 214, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(ro.px, ro.py);
+        ctx.lineTo(ro.x, ro.y);
+        ctx.stroke();
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = "#fffbe8";
+        ctx.beginPath();
+        ctx.arc(ro.x, ro.y, 2.2, 0, TAU);
+        ctx.fill();
+
+        ro.spark += dt;
+        if (ro.spark > 0.018) {
+          ro.spark = 0;
+          particles.push({
+            x: ro.x + (Math.random() * 6 - 3),
+            y: ro.y + Math.random() * 6,
+            vx: Math.random() * 36 - 18,
+            vy: 30 + Math.random() * 55,
+            life: 0,
+            max: 0.32 + Math.random() * 0.22,
+            size: 0.9 + Math.random() * 1.1,
+            color: ro.color,
+            grav: 30,
+            glitter: false,
+            phase: 0
           });
-        } catch (err) {}
-      })(egg);
+        }
+
+        if (u >= 1) {
+          burst(ro.tx, ro.ty, ro.pal, { count: ro.count, speed: ro.speed, ring: ro.ring, big: ro.big });
+          rockets.splice(r, 1);
+        }
+      }
+
+      // Firework particles.
+      var drag = Math.exp(-1.15 * dt);
+      for (var i = particles.length - 1; i >= 0; i--) {
+        var p = particles[i];
+        p.life += dt;
+        if (p.life >= p.max) { particles.splice(i, 1); continue; }
+        p.vx *= drag;
+        p.vy = p.vy * drag + p.grav * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.x < -30 || p.x > w + 30 || p.y > h + 40) { particles.splice(i, 1); continue; }
+
+        var lifeRatio = p.life / p.max;
+        var alpha = (1 - lifeRatio) * (1 - lifeRatio);
+        if (p.glitter && Math.sin(p.life * 34 + p.phase) < -0.15) alpha *= 0.35;
+        if (alpha <= 0.01) continue;
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (0.65 + alpha * 0.45), 0, TAU);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha * 0.22;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 3.1, 0, TAU);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      raf = requestAnimationFrame(frame);
     }
-  })();
+
+    raf = requestAnimationFrame(frame);
+    timers.push(setTimeout(cleanup, 9700));
+  }
 })();
