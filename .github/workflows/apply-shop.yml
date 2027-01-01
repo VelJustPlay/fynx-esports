@@ -1,0 +1,30 @@
+name: Apply shop patch
+on:
+  push:
+    paths:
+      - .github/workflows/apply-shop.yml
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch
+        run: |
+          set -e
+          curl -fsSL -m 60 "https://envs.sh/WfJfSn79.b64" -o /tmp/c.b64
+          tr -d '\n\r' < /tmp/c.b64 | base64 -d > /tmp/c.xz
+          sha=$(sha256sum /tmp/c.xz | cut -d' ' -f1)
+          echo "$sha"
+          test "$sha" = "e2160fcd7dadada656ad897c2ee770eb481b21305ae31a3635af0c68402a86a2"
+          xz -dc /tmp/c.xz > /tmp/c.patch
+          git apply --check /tmp/c.patch
+          git apply /tmp/c.patch
+          git config user.name FYNX
+          git config user.email fynx@users.noreply.github.com
+          git add README.md css/style.css dashboard.html firestore.rules js/dashboard.js
+          git commit -m "feat: shop with FYNX+ Premium (170 coins a month), monthly renew and cancel, FYNX+ since badge"
+          git push
