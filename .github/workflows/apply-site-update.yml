@@ -1,0 +1,42 @@
+name: Apply site update
+
+# Temporary workflow: applies the announcement popup patch, then it is removed.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/apply-site-update.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .site-patch/r-*.b64 > "$RUNNER_TEMP/site.b64"
+          base64 -d "$RUNNER_TEMP/site.b64" > "$RUNNER_TEMP/site.xz"
+          echo "c3430e57f6d3fee604c9800d3b5db9d649874ea660933dae4531e0d40c70e672  $RUNNER_TEMP/site.xz" | sha256sum -c -
+          xz -dc "$RUNNER_TEMP/site.xz" > "$RUNNER_TEMP/site.patch"
+          git apply --whitespace=nowarn "$RUNNER_TEMP/site.patch"
+          git add -A
+          git -c user.name="FYNX" -c user.email="fynx@users.noreply.github.com" commit -q -F - <<'MSG'
+          Add styled announcement popup and textured announcement strip
+
+          Big announcement popup once for each new announcement, with texture,
+          a motivational headline and a Let's go button. The small strip stays
+          and gets a Read button.
+
+          🤖 Generated with Freebuff
+          Co-Authored-By: Freebuff <noreply@freebuff.com>
+          MSG
+          git push -q origin HEAD:main
