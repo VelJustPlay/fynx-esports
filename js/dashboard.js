@@ -3312,9 +3312,10 @@ const clubLeagues = {};
 const clubApplicants = {};
 const clubResults = {};
 const clubApplications = {};
-let clubView = "list"; // "list" | "mine" | "manage"
+let clubView = "list"; // "list" | "mine" | "manage" | "view"
 let clubMineId = null;
 let clubManageId = null;
+let clubPageId = null; // club shown in the read-only club page (Owner, Admin or club owner who is not a member)
 const clubUi = { newClub: false, applyId: null, leagueApplyId: null, newLeague: false, newResult: false };
 let clubBuilder = null; // Unsaved club settings while the club builder is open.
 
@@ -3470,6 +3471,8 @@ async function loadClubs() {
       else clubView = "list";
     } else if (clubView === "manage" && clubManageId && clubById(clubManageId)) {
       await loadClubData(clubManageId);
+    } else if (clubView === "view" && clubPageId && clubById(clubPageId)) {
+      await loadClubData(clubPageId);
     }
   } catch (err) {
     console.error(err);
@@ -3550,6 +3553,10 @@ function renderClubs() {
     const id = mine.includes(clubMineId) ? clubMineId : mine[0];
     clubMineId = id;
     renderClubPage(root, id, false);
+    return;
+  }
+  if (clubView === "view" && clubById(clubPageId)) {
+    renderClubPage(root, clubPageId, false, !clubMembership[clubPageId]);
     return;
   }
   if (clubView === "manage" && canManageClub(clubById(clubManageId))) {
@@ -3816,6 +3823,18 @@ function buildClubCard(c) {
     actions.appendChild(el("span", "hint", "Needs the Team role to join."));
   }
 
+  if (!member && canManageClub(c)) {
+    const view = el("button", "btn btn-primary btn-sm", "View club");
+    view.type = "button";
+    view.addEventListener("click", async () => {
+      clubView = "view";
+      clubPageId = c.id;
+      try { await loadClubData(c.id); } catch (err) { console.error(err); toast("Could not load the club. Please try again later."); }
+      renderClubs();
+    });
+    actions.appendChild(view);
+  }
+
   if (canManageClub(c)) {
     const manage = el("button", "btn btn-ghost btn-sm", "Manage");
     manage.type = "button";
@@ -3891,8 +3910,9 @@ function buildClubCard(c) {
   return card;
 }
 
-function renderClubPage(root, clubId, manage) {
+function renderClubPage(root, clubId, manage, visitor) {
   const club = clubById(clubId);
+  visitor = !!visitor && !manage;
   if (!club) {
     root.appendChild(el("p", "empty", "Club not found."));
     return;
@@ -3903,7 +3923,18 @@ function renderClubPage(root, clubId, manage) {
   backBtn.type = "button";
   backBtn.addEventListener("click", () => { clubView = "list"; renderClubs(); });
   back.appendChild(backBtn);
-  if (manage) back.appendChild(el("span", "badge badge-role-admin", canManageRoles ? "Manage view" : "Club owner view"));
+  if (manage) {
+    back.appendChild(el("span", "badge badge-role-admin", canManageRoles ? "Manage view" : "Club owner view"));
+    const viewBtn = el("button", "btn btn-ghost btn-sm", "View club page");
+    viewBtn.type = "button";
+    viewBtn.addEventListener("click", async () => {
+      clubView = "view";
+      clubPageId = clubId;
+      try { await loadClubData(clubId); } catch (err) { console.error(err); }
+      renderClubs();
+    });
+    back.appendChild(viewBtn);
+  }
   root.appendChild(back);
 
   const hero = el("div", "club-hero");
@@ -3918,7 +3949,7 @@ function renderClubPage(root, clubId, manage) {
   hero.appendChild(heroText);
   root.appendChild(hero);
 
-  if (!manage) {
+  if (!manage && !visitor) {
     const mine = myClubIds();
     if (mine.length > 1) {
       const chips = el("div", "club-bar");
@@ -3964,10 +3995,12 @@ function renderClubPage(root, clubId, manage) {
     root.appendChild(block);
   }
 
-  if (isFynxPlus(profile)) renderPlusActive(root, clubId);
-  else renderPlusPromo(root);
+  if (!visitor) {
+    if (isFynxPlus(profile)) renderPlusActive(root, clubId);
+    else renderPlusPromo(root);
+  }
 
-  renderClubLeagues(root, clubId);
+  renderClubLeagues(root, clubId, visitor);
 
   if (canManageClub(club)) {
     const bar = el("div", "club-bar");
@@ -4150,10 +4183,10 @@ function renderPlusActive(root, clubId) {
   root.appendChild(rec);
 }
 
-function renderClubLeagues(root, clubId) {
+function renderClubLeagues(root, clubId, visitor) {
   const panel = el("section", "panel club-panel");
   panel.appendChild(el("h3", "club-panel-title", "Events & lobbies"));
-  panel.appendChild(el("p", "club-panel-sub", "Leagues, lobbies, sessions or meetings of this club. Press I'm interested to tell the club owner you want to take part. Press I'm free to say you can join."));
+  panel.appendChild(el("p", "club-panel-sub", visitor ? "Leagues, lobbies, sessions or meetings of this club. You see the list of who is seated or interested." : "Leagues, lobbies, sessions or meetings of this club. Press I'm interested to tell the club owner you want to take part. Press I'm free to say you can join."));
   const leagues = clubLeagues[clubId] || [];
   if (!leagues.length) {
     panel.appendChild(el("p", "empty", "No events yet. The club owner adds events and lobbies here."));
@@ -4180,7 +4213,9 @@ function renderClubLeagues(root, clubId) {
     }
 
     const actions = el("div", "club-actions");
-    if (mineApp) {
+    if (visitor) {
+      // Owner, Admin or club owner who is not a member: read the lists only.
+    } else if (mineApp) {
       if (mineApp.seated) actions.appendChild(el("span", "badge fyplus-badge-sm", "Seated"));
       actions.appendChild(el("span", "badge " + (mineApp.ready ? "badge-role-team" : "badge-closed"), mineApp.ready ? "I'm free" : "Interested"));
       const freeBtn = el("button", "btn btn-ghost btn-sm", mineApp.ready ? "Not free" : "I'm free");
