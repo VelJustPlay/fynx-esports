@@ -749,11 +749,12 @@ service cloud.firestore {
       }
 
       // Results: club owner, Owner and Admin add them. Club members read them.
+      // Results never give coins. The Owner gives coins only with the worth field.
       match /results/{resultId} {
         allow read: if activeUser() && (clubMember(clubId) || canManageClub(clubId));
         allow create: if activeUser()
           && canManageClub(clubId)
-          && request.resource.data.keys().hasOnly(['leagueId', 'leagueName', 'driverId', 'driverName', 'place', 'coins', 'racedAt', 'createdBy'])
+          && request.resource.data.keys().hasOnly(['leagueId', 'leagueName', 'driverId', 'driverName', 'place', 'racedAt', 'createdBy'])
           && request.resource.data.leagueId is string
           && request.resource.data.leagueId.size() <= 80
           && request.resource.data.leagueName is string
@@ -765,9 +766,6 @@ service cloud.firestore {
           && request.resource.data.place is int
           && request.resource.data.place >= 1
           && request.resource.data.place <= 999
-          && request.resource.data.coins is int
-          && request.resource.data.coins >= 0
-          && request.resource.data.coins <= 1000000
           && request.resource.data.racedAt is timestamp
           && request.resource.data.createdBy == request.auth.uid;
         allow update: if false;

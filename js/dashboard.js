@@ -4140,7 +4140,7 @@ function buildFynxPlusItem() {
   for (const t of [
     "Schedule: your seated events with date, time and team members in one card, with an Add to calendar button.",
     "Available list: a gold mark when you are free to take part.",
-    "Record: events, top 3 finishes, best finish and coins earned.",
+    "Record: events, top 3 finishes and best finish.",
     "FYNX+ badge with the date you started, next to your name in the member list, the leaderboard and your profile."
   ]) list.appendChild(el("li", "", t));
   card.appendChild(list);
@@ -4174,7 +4174,7 @@ function buildFynxPlusItem() {
 
   const enough = coinBalance() >= FYNXPLUS_PRICE;
   if (!enough) {
-    card.appendChild(el("p", "hint", "You need " + formatWorth(FYNXPLUS_PRICE - coinBalance()) + " more coins. You get coins from club results."));
+    card.appendChild(el("p", "hint", "You need " + formatWorth(FYNXPLUS_PRICE - coinBalance()) + " more coins. The Owner gives out coins."));
   }
   const btn = el("button", "btn btn-primary fyplus-buy", "Get FYNX+ for " + formatWorth(FYNXPLUS_PRICE) + " coins");
   btn.type = "button";
@@ -4347,19 +4347,16 @@ function renderPlusActive(root, clubId) {
   rec.appendChild(el("p", "club-panel-sub", "Your results, added by the club owner after an event."));
   let top3 = 0;
   let best = 0;
-  let coins = 0;
   for (const r of myResults) {
     const p = Number(r.place) || 0;
     if (p >= 1 && p <= 3) top3++;
     if (p > 0 && (best === 0 || p < best)) best = p;
-    coins += Math.max(0, Number(r.coins) || 0);
   }
   const stats = el("div", "club-stats");
   const statItems = [
     ["Events", String(myResults.length)],
     ["Top 3", String(top3)],
-    ["Best finish", best ? ordinal(best) : "—"],
-    ["Coins earned", formatWorth(coins)]
+    ["Best finish", best ? ordinal(best) : "—"]
   ];
   for (const item of statItems) {
     const st = el("div", "club-stat");
@@ -4374,7 +4371,6 @@ function renderPlusActive(root, clubId) {
       const row = el("div", "club-result-row");
       row.appendChild(el("span", "club-result-league", r.leagueName || "Event"));
       row.appendChild(el("span", "club-result-place", ordinal(Number(r.place) || 0)));
-      row.appendChild(el("span", "club-result-coins", "+" + formatWorth(Number(r.coins) || 0) + " coins"));
       const d = tsMillis(r.racedAt);
       if (d) row.appendChild(el("span", "club-result-date", formatShortDate(d)));
       recent.appendChild(row);
@@ -4740,7 +4736,7 @@ function renderClubManagePanels(root, clubId) {
   addR.addEventListener("click", () => { clubUi.newResult = !clubUi.newResult; renderClubs(); });
   rhead.appendChild(addR);
   resPanel.appendChild(rhead);
-  resPanel.appendChild(el("p", "club-panel-sub", "Add the finish place and the coins for each member after an event. These numbers fill the member record."));
+  resPanel.appendChild(el("p", "club-panel-sub", "Add the finish place for each member after an event. These numbers fill the member record. Results do not give coins."));
   if (clubUi.newResult) resPanel.appendChild(buildResultForm(clubId));
   if (!results.length) resPanel.appendChild(el("p", "empty", "No results yet."));
   else {
@@ -4750,7 +4746,6 @@ function renderClubManagePanels(root, clubId) {
       row.appendChild(el("span", "club-result-league", r.leagueName || "Event"));
       row.appendChild(el("span", "club-result-driver", r.driverName || "Member"));
       row.appendChild(el("span", "club-result-place", ordinal(Number(r.place) || 0)));
-      row.appendChild(el("span", "club-result-coins", "+" + formatWorth(Number(r.coins) || 0) + " coins"));
       const del = el("button", "chat-link danger", "Delete");
       del.type = "button";
       del.addEventListener("click", async () => {
@@ -5174,12 +5169,6 @@ function buildResultForm(clubId) {
   place.type = "number"; place.min = "1"; place.max = "999"; place.value = "1";
   placeField.appendChild(place);
   row2.appendChild(placeField);
-  const coinsField = el("div", "field");
-  coinsField.appendChild(el("label", "", "Coins (optional)"));
-  const coins = document.createElement("input");
-  coins.type = "number"; coins.min = "0"; coins.max = "1000000"; coins.value = "0";
-  coinsField.appendChild(coins);
-  row2.appendChild(coinsField);
   form.appendChild(row2);
   const msg = el("p", "form-msg");
   msg.setAttribute("role", "alert");
@@ -5198,10 +5187,8 @@ function buildResultForm(clubId) {
     const league = leagues.find((l) => l.id === leagueSel.value);
     const driver = members.find((m) => m.id === driverSel.value);
     const p = parseInt(place.value, 10);
-    const c = parseInt(coins.value, 10);
     if (!league || !driver) return showMsg(msg, "Pick an event and a member.", "error");
     if (!Number.isInteger(p) || p < 1 || p > 999) return showMsg(msg, "The place must be 1 to 999.", "error");
-    if (!Number.isInteger(c) || c < 0 || c > 1000000) return showMsg(msg, "Coins must be 0 to 1,000,000.", "error");
     save.disabled = true;
     try {
       await addDoc(collection(db, "clubs", clubId, "results"), {
@@ -5210,7 +5197,6 @@ function buildResultForm(clubId) {
         driverId: driver.id,
         driverName: driver.displayName || "Member",
         place: p,
-        coins: c,
         racedAt: serverTimestamp(),
         createdBy: currentUser.uid
       });
