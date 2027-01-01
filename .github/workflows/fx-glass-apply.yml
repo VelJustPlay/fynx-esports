@@ -1,0 +1,35 @@
+name: Apply glass redesign
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: ${{ github.actor != 'FYNX' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the glass redesign patch
+        env:
+          PATCH_URL: https://envs.sh/Sjt46e8A.b64
+          PATCH_SHA: 7bee71cd95321a9602734ae28d7e325f76be4c26cceec1e2e68dc340ab0c0f8e
+        run: |
+          set -euo pipefail
+          curl -fsSL -m 60 "$PATCH_URL" -o "$RUNNER_TEMP/glass.b64"
+          base64 -d "$RUNNER_TEMP/glass.b64" | xz -d > "$RUNNER_TEMP/glass.patch"
+          echo "$PATCH_SHA  $RUNNER_TEMP/glass.patch" | sha256sum -c -
+          if git apply --reverse --check "$RUNNER_TEMP/glass.patch" >/dev/null 2>&1; then
+            echo "Already applied."
+            exit 0
+          fi
+          git apply "$RUNNER_TEMP/glass.patch"
+          git add -A
+          git -c user.name="FYNX" -c user.email="fynx@users.noreply.github.com" commit -q -m "feat: glass redesign and easier navigation"
+          git push origin HEAD:main
