@@ -47,6 +47,7 @@ A static website for the FYNX Esports team.
 | `dashboard.html` | Dashboard sections: overview (member pass), tickets and replies, events, clubs, shop (FYNX+ Premium), members, profile, account delete |
 | `chat.html` | Messages: team chat and private one-to-one messages |
 | `404.html` | **Page not found** page (GitHub Pages shows it for missing links) |
+| `js/back-shortly.js` | Timed **Back shortly** page, loaded in the head of every page. It starts on 1 January 2027 at 15:00 UTC+1 (14:00 UTC) and stays on until it is removed. While it is on, the page content is hidden and blocked. No account data, no network calls, no saved files. |
 | `js/fx.js` | Small visual touches loaded with `js/ui.js` on every page. No account data, no network calls, no saved files, no rules. |
 | `firestore.rules` | Security rules for Cloud Firestore |
 | `firebase-config.js` | Your Firebase web app config (paste it here) |
