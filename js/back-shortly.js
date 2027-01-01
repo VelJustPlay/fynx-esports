@@ -1,13 +1,19 @@
 // FYNX Esports - scheduled "Back shortly" page.
 // Starts on 1 January 2027 at 15:00 UTC+1 (14:00 UTC).
 // It stays on until it is removed from the pages.
-// No account data, no network calls, no saved files.
+// VelJustPlay (and the site Owner account) can hide the lock with the
+// "Hide lock" button. The lock stays on for every other visitor.
+// A private link also turns the button on for that browser: ?owner=veljustplay
+// No network calls. Only two small flags are saved in the browser storage.
 (function () {
   "use strict";
 
   var START_AT = Date.UTC(2027, 0, 1, 14, 0, 0); // 15:00 in UTC+1
   var ROOT_ID = "fxBackShortly";
   var STYLE_ID = "fxbsStyle";
+  var OWNER_NAME = "veljustplay";
+  var OWNER_KEY = "fynxLockOwner";
+  var HIDDEN_KEY = "fynxLockHidden";
 
   if (window.__fynxBackShortlyLoaded) {
     if (Date.now() >= START_AT) show();
@@ -18,6 +24,9 @@
   var timer = null;
   var shown = false;
   var clockTimer = null;
+  var ownerVerified = false;
+  var baseTitle = null;
+  var focusGuardAdded = false;
 
   /* ---------- Styles ---------- */
   var CSS = `
@@ -585,6 +594,75 @@ html[data-fx-bs="on"] > body { display: none !important; }
 .fxbs-foot-note { display: inline-flex; align-items: center; gap: 7px; color: #a9a5c6; }
 .fxbs-foot-note .fxbs-spark-ico { width: 14px; height: 14px; color: #ffd166; }
 
+/* VelJustPlay owner preview: Hide lock and Show lock buttons */
+.fxbs-owner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 4px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .04));
+  color: #e9e4ff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 18px -12px rgba(0, 0, 0, .8);
+  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+}
+.fxbs-owner-btn:hover {
+  color: #fff;
+  border-color: rgba(176, 158, 255, .5);
+  background: linear-gradient(180deg, rgba(124, 92, 255, .36), rgba(124, 92, 255, .14));
+}
+.fxbs-owner-btn:active { transform: translateY(1px); }
+.fxbs-owner-btn svg { flex: 0 0 auto; color: #c9bcff; }
+.fxbs-owner-btn:focus-visible,
+.fxbs-owner-show:focus-visible { outline: 2px solid #b9abff; outline-offset: 2px; }
+
+.fxbs-owner-show {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 2147483000;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: linear-gradient(180deg, rgba(29, 29, 50, .92), rgba(12, 12, 24, .94));
+  color: #ece8ff;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 16px 36px -16px rgba(0, 0, 0, .9), 0 0 26px -14px rgba(124, 92, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .14);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.fxbs-owner-show:hover { border-color: rgba(176, 158, 255, .55); color: #fff; }
+.fxbs-owner-show svg { width: 14px; height: 14px; flex: 0 0 auto; color: #c9bcff; }
+body.has-dock .fxbs-owner-show { bottom: calc(96px + env(safe-area-inset-bottom)); right: 14px; gap: 0; padding: 10px 11px; }
+body.has-dock .fxbs-owner-show span { display: none; }
+body.chat-room-open .fxbs-owner-show,
+body.ticket-room-open .fxbs-owner-show { display: none; }
+html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+@media (min-width: 821px) {
+  body.chat-page .fxbs-owner-show {
+    right: 10px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    gap: 0;
+    padding: 10px 11px;
+  }
+  body.chat-page .fxbs-owner-show span { display: none; }
+}
+
 .fxbs-under {
   position: relative;
   z-index: 1;
@@ -763,6 +841,7 @@ html[data-fx-bs="on"] > body { display: none !important; }
   #fxBackShortly .fxbs-clock::after { display: none; }
   #fxBackShortly .fxbs-update i::after { display: none; }
   #fxBackShortly .fxbs-bubble { opacity: .7; }
+  .fxbs-owner-btn, .fxbs-owner-show { transition: none !important; }
 }
 `;
 
@@ -789,6 +868,10 @@ html[data-fx-bs="on"] > body { display: none !important; }
 
   function lockIcon() {
     return '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  }
+
+  function eyeOffIcon() {
+    return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c5 0 8.7 3.4 10 7a11.6 11.6 0 0 1-2.1 3.2"/><path d="M6.2 6.2A11.8 11.8 0 0 0 2 12c1.3 3.6 5 7 10 7a10 10 0 0 0 4-.8"/></svg>';
   }
 
   function chipPopperIcon() {
@@ -971,6 +1054,128 @@ html[data-fx-bs="on"] > body { display: none !important; }
       + '</div>';
   }
 
+  /* ---------- Owner preview (VelJustPlay only) ---------- */
+  function readStore(key) {
+    try { return window.localStorage.getItem(key); } catch (err) { return null; }
+  }
+
+  function writeStore(key, value) {
+    try {
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+    } catch (err) {}
+  }
+
+  function normalizeText(value) {
+    return String(value || "").trim().toLowerCase();
+  }
+
+  // True for the VelJustPlay name or email, and for the site Owner role.
+  function isOwnerAccount(user) {
+    if (!user) return false;
+    var name = normalizeText(user.displayName);
+    var email = normalizeText(user.email);
+    var local = email.indexOf("@") >= 0 ? email.split("@")[0] : email;
+    return name === OWNER_NAME || local === OWNER_NAME || email === OWNER_NAME || normalizeText(user.role) === "owner";
+  }
+
+  function hasOwnerAccess() {
+    if (ownerVerified) return true;
+    if (readStore(OWNER_KEY) === OWNER_NAME) {
+      ownerVerified = true;
+      return true;
+    }
+    return false;
+  }
+
+  function grantOwnerFromUrl() {
+    try {
+      var params = new URLSearchParams(location.search);
+      if (normalizeText(params.get("owner")) !== OWNER_NAME) return;
+      ownerVerified = true;
+      writeStore(OWNER_KEY, OWNER_NAME);
+      params.delete("owner");
+      var q = params.toString();
+      history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+    } catch (err) {}
+  }
+
+  // Called by the account scripts when a signed-in member is known.
+  function setOwnerUser(user) {
+    if (!isOwnerAccount(user)) return;
+    ownerVerified = true;
+    writeStore(OWNER_KEY, OWNER_NAME);
+    if (document.getElementById(ROOT_ID)) addOwnerButton();
+    else if (Date.now() >= START_AT && !document.getElementById("fxbsShowLock")) addShowLockButton();
+  }
+
+  function lockHiddenForOwner() {
+    return hasOwnerAccess() && readStore(HIDDEN_KEY) === OWNER_NAME;
+  }
+
+  function addOwnerButton() {
+    if (!hasOwnerAccess()) return;
+    var root = document.getElementById(ROOT_ID);
+    if (!root || root.querySelector(".fxbs-owner-btn")) return;
+    var foot = root.querySelector(".fxbs-foot");
+    if (!foot) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "fxbsHideLock";
+    btn.className = "fxbs-owner-btn";
+    btn.innerHTML = eyeOffIcon() + '<span>Hide lock</span>';
+    btn.addEventListener("click", hideForOwner);
+    foot.appendChild(btn);
+  }
+
+  function addShowLockButton() {
+    if (!hasOwnerAccess()) return;
+    injectStyle();
+    if (!document.body) {
+      document.addEventListener("DOMContentLoaded", function () { addShowLockButton(); }, { once: true });
+      return;
+    }
+    var old = document.getElementById("fxbsShowLock");
+    if (old) old.remove();
+    document.documentElement.setAttribute("data-fx-owner", "preview");
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "fxbsShowLock";
+    btn.className = "fxbs-owner-show";
+    btn.title = "Show lock";
+    btn.setAttribute("aria-label", "Show lock");
+    btn.innerHTML = lockIcon() + '<span>Show lock</span>';
+    btn.addEventListener("click", showForOwner);
+    document.body.appendChild(btn);
+  }
+
+  function hideForOwner() {
+    if (!hasOwnerAccess()) return;
+    writeStore(HIDDEN_KEY, OWNER_NAME);
+    var root = document.getElementById(ROOT_ID);
+    if (root) root.remove();
+    var robots = document.getElementById("fxbsRobots");
+    if (robots) robots.remove();
+    document.documentElement.removeAttribute("data-fx-bs");
+    document.documentElement.setAttribute("data-fx-owner", "preview");
+    unsealBody();
+    if (baseTitle !== null) document.title = baseTitle;
+    shown = false;
+    if (clockTimer) {
+      window.clearTimeout(clockTimer);
+      clockTimer = null;
+    }
+    addShowLockButton();
+  }
+
+  function showForOwner() {
+    if (!hasOwnerAccess()) return;
+    writeStore(HIDDEN_KEY, null);
+    var btn = document.getElementById("fxbsShowLock");
+    if (btn) btn.remove();
+    show();
+  }
+
   /* ---------- Clock ---------- */
   var dateFmt = null;
   try {
@@ -1043,6 +1248,13 @@ html[data-fx-bs="on"] > body { display: none !important; }
     if (root) root.removeAttribute("aria-hidden");
   }
 
+  function unsealBody() {
+    var body = document.body;
+    if (!body) return;
+    body.removeAttribute("inert");
+    body.removeAttribute("aria-hidden");
+  }
+
   function show() {
     if (shown || document.getElementById(ROOT_ID)) return;
     shown = true;
@@ -1053,6 +1265,11 @@ html[data-fx-bs="on"] > body { display: none !important; }
     var doc = document;
     var html = doc.documentElement;
     if (!html) return;
+
+    var showBtn = doc.getElementById("fxbsShowLock");
+    if (showBtn) showBtn.remove();
+    html.removeAttribute("data-fx-owner");
+    if (baseTitle === null) baseTitle = doc.title;
 
     html.setAttribute("data-fx-bs", "on");
     injectStyle();
@@ -1095,14 +1312,18 @@ html[data-fx-bs="on"] > body { display: none !important; }
     }
 
     // Keep keyboard and screen-reader focus out of the hidden page.
-    doc.addEventListener("focusin", function (e) {
-      var current = doc.getElementById(ROOT_ID);
-      if (!current || e.target === current) return;
-      if (current.contains && current.contains(e.target)) return;
-      try { current.focus({ preventScroll: true }); } catch (err) {}
-    }, true);
+    if (!focusGuardAdded) {
+      focusGuardAdded = true;
+      doc.addEventListener("focusin", function (e) {
+        var current = doc.getElementById(ROOT_ID);
+        if (!current || e.target === current) return;
+        if (current.contains && current.contains(e.target)) return;
+        try { current.focus({ preventScroll: true }); } catch (err) {}
+      }, true);
+    }
 
     startClock();
+    addOwnerButton();
     try { root.focus({ preventScroll: true }); } catch (err) { try { root.focus(); } catch (e) {} }
   }
 
@@ -1110,6 +1331,10 @@ html[data-fx-bs="on"] > body { display: none !important; }
   function tick() {
     if (shown) return;
     if (Date.now() >= START_AT) {
+      if (lockHiddenForOwner()) {
+        addShowLockButton();
+        return;
+      }
       show();
       return;
     }
@@ -1127,6 +1352,14 @@ html[data-fx-bs="on"] > body { display: none !important; }
     timer = window.setTimeout(tick, wait);
   }
 
+  window.fynxBackShortly = window.fynxBackShortly || {};
+  window.fynxBackShortly.setUser = setOwnerUser;
+  window.fynxBackShortly.isOwner = hasOwnerAccess;
+
+  grantOwnerFromUrl();
+  if (Date.now() >= START_AT && lockHiddenForOwner()) addShowLockButton();
+
+  document.addEventListener("DOMContentLoaded", tick);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) tick();
   });

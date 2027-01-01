@@ -396,6 +396,12 @@ if (!isConfigured) {
   onAuthStateChanged(auth, async (user) => {
     await sessionReady;
     user = auth.currentUser;
+    // Let the Back shortly page know when the VelJustPlay owner account is signed in.
+    try {
+      if (window.fynxBackShortly && window.fynxBackShortly.setUser) {
+        window.fynxBackShortly.setUser({ displayName: user ? user.displayName : "", email: user ? user.email : "" });
+      }
+    } catch (err) {}
     if (registering) return;
     if (!hasVerifyPanel) {
       // Cached older page: keep the login form usable.

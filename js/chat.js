@@ -270,6 +270,13 @@ if (!isConfigured) {
       profile = { displayName: user.displayName || "Member", avatar: "", role: "member" };
     }
 
+    // Let the Back shortly page know when the VelJustPlay owner account is signed in.
+    try {
+      if (window.fynxBackShortly && window.fynxBackShortly.setUser) {
+        window.fynxBackShortly.setUser({ displayName: profile.displayName, email: user.email || "", role: profile.role });
+      }
+    } catch (err) {}
+
     $("chatMain").hidden = false;
     await loadMembers();
     watchPublic();

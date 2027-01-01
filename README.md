@@ -8,7 +8,7 @@ A static website for the FYNX Esports team.
 
 ## Features
 
-- **Glass redesign:** every page except the timed **Back shortly** window uses a frosted glass layer in `css/glass.css`, loaded after `css/style.css`. It keeps the dark violet palette and the page layouts, and adds glass panels, pill menus, softer buttons and form fields. The **Back shortly** window and `js/back-shortly.js` are not changed.
+- **Glass redesign:** every page except the timed **Back shortly** window uses a frosted glass layer in `css/glass.css`, loaded after `css/style.css`. It keeps the dark violet palette and the page layouts, and adds glass panels, pill menus, softer buttons and form fields. The **Back shortly** window keeps its own design. It has one owner preview: VelJustPlay can hide the lock (see the table below).
 - The first page is the login page. After login, members go to the dashboard. The site makes no claims about results, response times or team promises.
 - Log in and register with email and password. Passwords need 8 or more characters, with at least one letter and one number.
 - **Email verification:** every member must verify the email address before the platform works. An unverified account can only see the verify screen (check again, resend the link, delete the account, log out). The dashboard and the chat send the account back to it, and the Firestore rules block all data until the email is verified.
@@ -49,7 +49,7 @@ A static website for the FYNX Esports team.
 | `chat.html` | Messages: team chat and private one-to-one messages |
 | `404.html` | **Page not found** page (GitHub Pages shows it for missing links) |
 | `css/glass.css` | Frosted glass redesign layer, loaded after `css/style.css` on every page. It does not touch the **Back shortly** window. |
-| `js/back-shortly.js` | Timed **Back shortly** page, loaded in the head of every page. It starts on 1 January 2027 at 15:00 UTC+1 (14:00 UTC) and stays on until it is removed. While it is on, the page content is hidden and blocked. No account data, no network calls, no saved files. |
+| `js/back-shortly.js` | Timed **Back shortly** page, loaded in the head of every page. It starts on 1 January 2027 at 15:00 UTC+1 (14:00 UTC) and stays on until it is removed. While it is on, the page content is hidden and blocked. **Owner preview:** the VelJustPlay account (display name or email `veljustplay`, or the site Owner role) sees a **Hide lock** button on the window. A click shows the site and adds a small **Show lock** button to bring the lock back. The private link `?owner=veljustplay` turns the preview on for one browser. Other visitors do not see the button. The hidden state stays in the browser storage until **Show lock** is used. This is a view toggle, not an access rule; the Firestore rules still protect all account data. No network calls. |
 | `js/fx.js` | Small visual touches loaded with `js/ui.js` on every page. No account data, no network calls, no saved files, no rules. |
 | `firestore.rules` | Security rules for Cloud Firestore |
 | `firebase-config.js` | Your Firebase web app config (paste it here) |

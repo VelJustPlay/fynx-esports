@@ -482,6 +482,12 @@ function applyRole() {
 function renderHeader() {
   $("whoami").textContent = `${profile.displayName} · ${profile.email}`;
   renderAvatar($("headAvatar"), profile.avatar, profile.displayName);
+  // Let the Back shortly page know when the VelJustPlay owner account is signed in.
+  try {
+    if (window.fynxBackShortly && window.fynxBackShortly.setUser) {
+      window.fynxBackShortly.setUser({ displayName: profile.displayName, email: profile.email, role: profile.role });
+    }
+  } catch (err) {}
 }
 
 function renderPass() {
