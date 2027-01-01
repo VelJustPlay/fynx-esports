@@ -68,7 +68,7 @@ service cloud.firestore {
       return canManageRoles() || isClubOwner(clubId);
     }
 
-    // Current season number. FYNX+ and the coins last one season.
+    // Current season number. The leaderboard coins reset each season. FYNX+ runs by the month.
     function currentSeason() {
       return exists(/databases/$(database)/documents/meta/season)
         ? get(/databases/$(database)/documents/meta/season).data.get('number', 1)
@@ -208,17 +208,47 @@ service cloud.firestore {
         && request.resource.data.spent is int
         && request.resource.data.spent == 0;
 
-      // 7) Own FYNX+ pass for the season: costs 500 coins of the own balance (worth minus spent).
-      //    The member can only add the exact price to "spent" and mark the current season.
+      // 7) Own FYNX+ premium: one premium for the whole FYNX company, 170 coins a month.
+      //    This rule covers the first payment and the monthly renewal.
+      //    The member adds exactly 170 to "spent" and saves the end of the paid month
+      //    (a date after now, at most 31 days away). The start date is saved once and never changes.
       allow update: if activeUser()
         && isSelf()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['spent', 'fynxPlusSeason'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['spent', 'fynxPlusSince', 'fynxPlusUntil'])
         && request.resource.data.spent is int
-        && request.resource.data.spent == resource.data.get('spent', 0) + 500
+        && request.resource.data.spent == resource.data.get('spent', 0) + 170
         && request.resource.data.worth is int
         && request.resource.data.worth >= request.resource.data.spent
-        && request.resource.data.fynxPlusSeason is int
-        && request.resource.data.fynxPlusSeason == currentSeason();
+        && request.resource.data.fynxPlusSince is timestamp
+        && request.resource.data.fynxPlusSince <= request.time
+        && (!('fynxPlusSince' in resource.data)
+            || request.resource.data.fynxPlusSince == resource.data.fynxPlusSince)
+        && request.resource.data.fynxPlusUntil is timestamp
+        && request.resource.data.fynxPlusUntil > request.time
+        && request.resource.data.fynxPlusUntil <= request.time + duration.value(31, 'd');
+
+      // 8) Own FYNX+ cancels when the balance is less than 170 coins at the end of the month.
+      //    The member can only remove the end date, and only after that date has passed.
+      //    The start date stays, so the profile can still show since when the member had FYNX+.
+      allow update: if activeUser()
+        && isSelf()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fynxPlusUntil'])
+        && !('fynxPlusUntil' in request.resource.data)
+        && resource.data.get('fynxPlusUntil', null) is timestamp
+        && resource.data.fynxPlusUntil <= request.time;
+
+      // 9) Carry of the old season pass: a member with the pass of the current season
+      //    gets one paid month from now, free. Only once, and only when no end date is saved.
+      allow update: if activeUser()
+        && isSelf()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fynxPlusSince', 'fynxPlusUntil'])
+        && resource.data.get('fynxPlusSeason', 0) == currentSeason()
+        && !('fynxPlusUntil' in resource.data)
+        && request.resource.data.fynxPlusSince is timestamp
+        && request.resource.data.fynxPlusSince <= request.time
+        && request.resource.data.fynxPlusUntil is timestamp
+        && request.resource.data.fynxPlusUntil > request.time
+        && request.resource.data.fynxPlusUntil <= request.time + duration.value(31, 'd');
 
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).

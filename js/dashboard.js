@@ -46,7 +46,7 @@ let broadcastUnsub = null;
 let broadcastData = null;
 let ownBroadcastPending = false;
 let broadcastImage = "";
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, spent: 0, fynxPlusSeason: 0, streak: 0, bestStreak: 0, lastStreakDay: "" };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, spent: 0, fynxPlusSeason: 0, fynxPlusSince: null, fynxPlusUntil: null, streak: 0, bestStreak: 0, lastStreakDay: "" };
 let eventsUnsub = null;
 let eventsData = [];
 const eventSignups = {};
@@ -274,6 +274,8 @@ if (!isConfigured) {
         worth: 0,
         spent: 0,
         fynxPlusSeason: 0,
+        fynxPlusSince: null,
+        fynxPlusUntil: null,
         streak: 0,
         bestStreak: 0,
         lastStreakDay: ""
@@ -290,6 +292,8 @@ if (!isConfigured) {
     renderProfile();
     renderStreak();
     watchOwnProfile();
+    renderShop();
+    syncFynxPlus();
 
     // Remember the last login for the Owner's account list.
     try {
@@ -432,6 +436,8 @@ async function loadProfile() {
     worth: normalizeWorth(data.worth),
     spent: normalizeSpent(data.spent),
     fynxPlusSeason: Number(data.fynxPlusSeason) || 0,
+    fynxPlusSince: data.fynxPlusSince || null,
+    fynxPlusUntil: data.fynxPlusUntil || null,
     streak: normalizeStreak(data.streak),
     bestStreak: normalizeStreak(data.bestStreak),
     lastStreakDay: typeof data.lastStreakDay === "string" ? data.lastStreakDay : ""
@@ -489,6 +495,13 @@ function renderPass() {
   $("passSince").textContent = ms
     ? "Member since " + new Date(ms).toLocaleDateString([], { month: "short", year: "numeric" })
     : "";
+  const plusTag = $("passPlus");
+  if (plusTag) {
+    const plus = isFynxPlus(profile);
+    plusTag.classList.toggle("hidden", !plus);
+    const since = tsMillis(profile.fynxPlusSince);
+    if (plus && since) plusTag.title = "FYNX+ since " + formatMemberDate(since);
+  }
 }
 
 // Keep the pass worth up to date while the page is open.
@@ -504,22 +517,34 @@ function watchOwnProfile() {
     if (nextWorth !== profile.worth) {
       profile.worth = nextWorth;
       renderPass();
+      if (typeof renderShop === "function") renderShop();
       if (typeof renderClubs === "function") renderClubs();
       changed = true;
     }
 
     const nextSpent = normalizeSpent(data.spent);
     const nextPlus = Number(data.fynxPlusSeason) || 0;
-    if (nextSpent !== profile.spent || nextPlus !== profile.fynxPlusSeason) {
+    const nextSince = data.fynxPlusSince || null;
+    const nextUntil = data.fynxPlusUntil || null;
+    if (nextSpent !== profile.spent || nextPlus !== profile.fynxPlusSeason
+        || tsMillis(nextSince) !== tsMillis(profile.fynxPlusSince)
+        || tsMillis(nextUntil) !== tsMillis(profile.fynxPlusUntil)) {
       profile.spent = nextSpent;
       profile.fynxPlusSeason = nextPlus;
+      profile.fynxPlusSince = nextSince;
+      profile.fynxPlusUntil = nextUntil;
       const mine = membersCache.find((m) => m.id === currentUser.uid);
       if (mine) {
         mine.spent = nextSpent;
         mine.fynxPlusSeason = nextPlus;
+        mine.fynxPlusSince = nextSince;
+        mine.fynxPlusUntil = nextUntil;
       }
+      renderPass();
+      renderProfile();
       renderLeaderboard();
       renderMembers();
+      if (typeof renderShop === "function") renderShop();
       if (typeof renderClubs === "function") renderClubs();
     }
 
@@ -547,6 +572,22 @@ function watchOwnProfile() {
 }
 
 function renderProfile() {
+  const plusRow = $("profilePlusRow");
+  if (plusRow) {
+    const since = tsMillis(profile.fynxPlusSince);
+    const active = isFynxPlus(profile);
+    plusRow.classList.toggle("hidden", !since);
+    const tag = plusRow.querySelector(".fyplus-tag");
+    if (tag) tag.classList.toggle("hidden", !active);
+    const sinceEl = $("profilePlusSince");
+    if (sinceEl) {
+      sinceEl.textContent = since
+        ? (active
+            ? "Member since " + formatMemberDate(since) + ". Paid until " + formatMemberDate(tsMillis(profile.fynxPlusUntil)) + "."
+            : "Cancelled. Member since " + formatMemberDate(since) + ".")
+        : "";
+    }
+  }
   $("displayName").value = profile.displayName;
   $("gameId").value = profile.gameId || "";
   $("twitch").value = profile.twitch || "";
@@ -911,7 +952,7 @@ function renderMembers() {
     who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
-    if (isFynxPlus(u)) info.appendChild(fyPlusTag());
+    if (isFynxPlus(u)) info.appendChild(fyPlusTag(u));
     if (profile.role === "owner") {
       info.appendChild(el("span", "", emailsById[u.id] || "No email"));
     } else {
@@ -1197,7 +1238,7 @@ function lbRow(u, rank, activeValue, rightNode, topTag) {
 
   const info = el("span", "lb-info");
   info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
-  if (isFynxPlus(u)) info.appendChild(fyPlusTag());
+  if (isFynxPlus(u)) info.appendChild(fyPlusTag(u));
   info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
   row.appendChild(info);
 
@@ -1395,7 +1436,7 @@ async function startNewSeason() {
   const finishing = seasonNumber;
   const ok = window.confirm(
     `Start season ${finishing + 1}? The results of season ${finishing} go to the history list. ` +
-    "The worth and unspent coins of every member go back to 0. Streaks stay. FYNX+ ends with the season. This cannot be undone."
+    "The worth and unspent coins of every member go back to 0. Streaks stay. FYNX+ stays active for the rest of its paid month; with 0 coins it cancels at the next monthly payment. This cannot be undone."
   );
   if (!ok) return;
   btn.disabled = true;
@@ -2812,6 +2853,7 @@ function openProfileModal(u) {
   name.id = "profileModalName";
   info.appendChild(name);
   info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
+  if (isFynxPlus(u)) info.appendChild(fyPlusTag(u));
   head.appendChild(info);
   card.appendChild(head);
 
@@ -2824,6 +2866,12 @@ function openProfileModal(u) {
   rows.push(["Worth", formatWorth(u.worth)]);
   const joined = tsMillis(u.createdAt);
   if (joined) rows.push(["Joined", new Date(joined).toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" })]);
+  const plusSince = tsMillis(u.fynxPlusSince);
+  if (plusSince) {
+    rows.push(["FYNX+", isFynxPlus(u)
+      ? "Since " + formatMemberDate(plusSince)
+      : "Cancelled · since " + formatMemberDate(plusSince)]);
+  }
   if (u.gameId) rows.push(["Game ID", u.gameId]);
   const facts = el("dl", "profile-facts");
   for (const [label, value] of rows) {
@@ -3299,8 +3347,10 @@ $("eventForm").addEventListener("submit", async (e) => {
 // A club has a public card (name, game, short line) and a private page for its members.
 // The global Owner assigns one club owner per club. The club owner, global Owner and Admin
 // edit the club settings, approve applications, add events, seat members and add results.
-// FYNX+ costs 500 coins for the season. The balance is worth minus spent.
-const FYNXPLUS_PRICE = 500;
+// FYNX+ is one premium for the whole FYNX company. It costs 170 coins a month.
+// The balance is worth minus spent. If the balance is less than 170 at the end of the month, FYNX+ cancels.
+const FYNXPLUS_PRICE = 170;
+const FYNXPLUS_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
 let clubsData = [];
 let clubsLoading = false;
@@ -3331,11 +3381,21 @@ function coinBalance() {
 }
 
 function isFynxPlus(u) {
-  return !!u && Number(u.fynxPlusSeason) === Number(seasonNumber);
+  if (!u) return false;
+  const until = tsMillis(u.fynxPlusUntil);
+  return !!until && Date.now() < until;
 }
 
-function fyPlusTag() {
-  return el("span", "fyplus-tag", "FYNX+");
+function formatMemberDate(ms) {
+  if (!ms) return "";
+  return new Date(ms).toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function fyPlusTag(u) {
+  const tag = el("span", "fyplus-tag", "FYNX+");
+  const since = tsMillis(u && u.fynxPlusSince);
+  if (since) tag.title = "FYNX+ since " + formatMemberDate(since);
+  return tag;
 }
 
 function clubById(id) {
@@ -4017,21 +4077,91 @@ function renderClubPage(root, clubId, manage, visitor) {
   }
 }
 
+function openShopSection() {
+  const link = document.querySelector('.side-link[data-section="shop"]');
+  if (link) link.click();
+}
+
+// Club page: short FYNX+ panel. The full item and the payment are in the Shop.
 function renderPlusPromo(root) {
-  const card = el("section", "fyplus-card");
+  const card = el("section", "panel club-panel fyplus-promo");
   const head = el("div", "fyplus-head");
   head.appendChild(el("span", "fyplus-badge", "FYNX+"));
-  head.appendChild(el("h3", "fyplus-title", "Driver Pass"));
+  head.appendChild(el("h3", "fyplus-title", "FYNX+ Premium"));
   card.appendChild(head);
-  card.appendChild(el("p", "fyplus-sub", "For this season. One payment in coins, no weekly fee. Ends when the Owner starts a new season."));
+  card.appendChild(el("p", "fyplus-sub", "One premium for the whole FYNX company. Costs " + formatWorth(FYNXPLUS_PRICE) + " coins a month. Get it in the Shop, in the Premium category."));
+  const bar = el("div", "club-bar");
+  const btn = el("button", "btn btn-primary btn-sm", "Open the Shop");
+  btn.type = "button";
+  btn.addEventListener("click", openShopSection);
+  bar.appendChild(btn);
+  card.appendChild(bar);
+  root.appendChild(card);
+}
+
+/* ---------- Shop: categories and items. FYNX+ is in the Premium category. ---------- */
+let shopCategory = "premium";
+const SHOP_CATEGORIES = [
+  { id: "premium", name: "Premium", sub: "Perks for your whole FYNX account, in every club and on every page." }
+];
+
+function renderShop() {
+  const root = $("shopRoot");
+  if (!root) return;
+  root.innerHTML = "";
+  if (!SHOP_CATEGORIES.some((c) => c.id === shopCategory)) shopCategory = SHOP_CATEGORIES[0].id;
+
+  const tabs = el("div", "club-tabs");
+  for (const cat of SHOP_CATEGORIES) {
+    const tab = el("button", "club-tab" + (cat.id === shopCategory ? " active" : ""), cat.name);
+    tab.type = "button";
+    tab.addEventListener("click", () => { shopCategory = cat.id; renderShop(); });
+    tabs.appendChild(tab);
+  }
+  root.appendChild(tabs);
+
+  const cat = SHOP_CATEGORIES.find((c) => c.id === shopCategory);
+  const panel = el("section", "panel shop-cat-panel");
+  panel.appendChild(el("h3", "club-panel-title", cat.name));
+  panel.appendChild(el("p", "club-panel-sub", cat.sub));
+  panel.appendChild(buildFynxPlusItem());
+  root.appendChild(panel);
+}
+
+function buildFynxPlusItem() {
+  const card = el("div", "fyplus-card shop-item");
+  const head = el("div", "fyplus-head");
+  head.appendChild(el("span", "fyplus-badge", "FYNX+"));
+  head.appendChild(el("h3", "fyplus-title", "FYNX+ Premium"));
+  card.appendChild(head);
+  card.appendChild(el("p", "fyplus-sub", "One premium for the whole FYNX company. Costs " + formatWorth(FYNXPLUS_PRICE) + " coins a month."));
+
   const list = el("ul", "fyplus-list");
   for (const t of [
-    "Schedule: your events with date, time and team members in one card, with an Add to calendar button.",
+    "Schedule: your seated events with date, time and team members in one card, with an Add to calendar button.",
     "Available list: a gold mark when you are free to take part.",
     "Record: events, top 3 finishes, best finish and coins earned.",
-    "FYNX+ tag next to your name in the member list and the leaderboard."
+    "FYNX+ badge with the date you started, next to your name in the member list, the leaderboard and your profile."
   ]) list.appendChild(el("li", "", t));
   card.appendChild(list);
+
+  const active = isFynxPlus(profile);
+  const since = tsMillis(profile.fynxPlusSince);
+  const until = tsMillis(profile.fynxPlusUntil);
+  if (active) {
+    const status = el("div", "shop-item-status");
+    status.appendChild(el("strong", "", "Active"));
+    status.appendChild(el("span", "", "FYNX+ member since " + formatMemberDate(since) + ". Paid until " + formatMemberDate(until) + "."));
+    status.appendChild(el("span", "hint", "At the end of the month " + formatWorth(FYNXPLUS_PRICE) + " coins are used to continue. If your coins are less than " + formatWorth(FYNXPLUS_PRICE) + ", FYNX+ cancels."));
+    card.appendChild(status);
+    card.appendChild(el("p", "club-panel-sub", "Your coins: " + formatWorth(coinBalance())));
+    return card;
+  }
+
+  if (since) {
+    card.appendChild(el("p", "hint", "Your last FYNX+ has ended. You were a member since " + formatMemberDate(since) + ". Get it again to continue."));
+  }
+
   const priceRow = el("div", "fyplus-price-row");
   const bal = el("span", "fyplus-balance");
   bal.appendChild(document.createTextNode("Your coins: "));
@@ -4039,8 +4169,9 @@ function renderPlusPromo(root) {
   balNum.textContent = formatWorth(coinBalance());
   bal.appendChild(balNum);
   priceRow.appendChild(bal);
-  priceRow.appendChild(el("span", "fyplus-price", formatWorth(FYNXPLUS_PRICE) + " coins"));
+  priceRow.appendChild(el("span", "fyplus-price", formatWorth(FYNXPLUS_PRICE) + " coins a month"));
   card.appendChild(priceRow);
+
   const enough = coinBalance() >= FYNXPLUS_PRICE;
   if (!enough) {
     card.appendChild(el("p", "hint", "You need " + formatWorth(FYNXPLUS_PRICE - coinBalance()) + " more coins. You get coins from club results."));
@@ -4050,7 +4181,7 @@ function renderPlusPromo(root) {
   btn.disabled = !enough;
   btn.addEventListener("click", () => buyFynxPlus(btn));
   card.appendChild(btn);
-  root.appendChild(card);
+  return card;
 }
 
 async function buyFynxPlus(btn) {
@@ -4058,33 +4189,103 @@ async function buyFynxPlus(btn) {
   btn.disabled = true;
   try {
     const price = FYNXPLUS_PRICE;
-    const season = Number(seasonNumber);
+    const now = Date.now();
     await runTransaction(db, async (tx) => {
       const ref = doc(db, "users", currentUser.uid);
       const snap = await tx.get(ref);
       if (!snap.exists()) throw new Error("no-profile");
       const d = snap.data();
-      if (Number(d.fynxPlusSeason) === season) throw new Error("already");
+      if (isFynxPlus(d)) throw new Error("already");
       const worth = normalizeWorth(d.worth);
       const spent = normalizeSpent(d.spent);
       if (worth - spent < price) throw new Error("coins");
-      tx.update(ref, { spent: spent + price, fynxPlusSeason: season });
+      const patch = { spent: spent + price, fynxPlusUntil: new Date(now + FYNXPLUS_MONTH_MS) };
+      if (!tsMillis(d.fynxPlusSince)) patch.fynxPlusSince = new Date(now);
+      tx.update(ref, patch);
     });
     profile.spent = normalizeSpent(profile.spent) + price;
-    profile.fynxPlusSeason = Number(seasonNumber);
+    if (!tsMillis(profile.fynxPlusSince)) profile.fynxPlusSince = { seconds: Math.floor(now / 1000), nanoseconds: 0 };
+    profile.fynxPlusUntil = { seconds: Math.floor((now + FYNXPLUS_MONTH_MS) / 1000), nanoseconds: 0 };
     const cached = membersCache.find((m) => m.id === currentUser.uid);
-    if (cached) cached.fynxPlusSeason = profile.fynxPlusSeason;
+    if (cached) {
+      cached.spent = profile.spent;
+      cached.fynxPlusSince = profile.fynxPlusSince;
+      cached.fynxPlusUntil = profile.fynxPlusUntil;
+    }
+    renderPass();
+    renderProfile();
     renderLeaderboard();
     renderMembers();
-    toast("FYNX+ is active for this season.");
+    renderShop();
+    toast("FYNX+ is active for one month. Member since " + formatMemberDate(now) + ".");
     renderClubs();
   } catch (err) {
     console.error(err);
     const m = String((err && err.message) || "");
-    if (m === "already") toast("FYNX+ is already active this season.");
+    if (m === "already") toast("FYNX+ is already active.");
     else if (m === "coins") toast("Not enough coins for FYNX+.");
     else toast("Could not activate FYNX+. Please try again later.");
     btn.disabled = false;
+  }
+}
+
+// End of the paid month: use 170 coins to continue. If the balance is less than 170, FYNX+ cancels.
+// The check runs when the member opens the dashboard.
+let fynxPlusSyncing = false;
+let fynxPlusCheckedAt = 0;
+async function syncFynxPlus(force) {
+  if (!currentUser || fynxPlusSyncing) return;
+  const until = tsMillis(profile.fynxPlusUntil);
+  const legacyPass = !until && Number(profile.fynxPlusSeason) > 0 && Number(profile.fynxPlusSeason) === Number(seasonNumber);
+  if ((!until || Date.now() < until) && !legacyPass) return;
+  if (!force && Date.now() - fynxPlusCheckedAt < 60000) return;
+  fynxPlusSyncing = true;
+  fynxPlusCheckedAt = Date.now();
+  try {
+    const ref = doc(db, "users", currentUser.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const d = snap.data();
+    const untilNow = tsMillis(d.fynxPlusUntil);
+    const cached = membersCache.find((m) => m.id === currentUser.uid);
+    if (untilNow && Date.now() < untilNow) {
+      profile.fynxPlusUntil = d.fynxPlusUntil || null;
+      if (cached) cached.fynxPlusUntil = profile.fynxPlusUntil;
+      return;
+    }
+    // Old season pass: give one paid month from now, free. Only once.
+    if (!untilNow && Number(d.fynxPlusSeason) > 0 && Number(d.fynxPlusSeason) === Number(seasonNumber)) {
+      const now = Date.now();
+      const nextUntil = now + FYNXPLUS_MONTH_MS;
+      await updateDoc(ref, { fynxPlusSince: new Date(now), fynxPlusUntil: new Date(nextUntil) });
+      profile.fynxPlusSince = { seconds: Math.floor(now / 1000), nanoseconds: 0 };
+      profile.fynxPlusUntil = { seconds: Math.floor(nextUntil / 1000), nanoseconds: 0 };
+      if (cached) { cached.fynxPlusSince = profile.fynxPlusSince; cached.fynxPlusUntil = profile.fynxPlusUntil; }
+      toast("Your season pass is now one month of FYNX+. Member since " + formatMemberDate(now) + ".");
+    } else if (normalizeWorth(d.worth) - normalizeSpent(d.spent) >= FYNXPLUS_PRICE) {
+      const spent = normalizeSpent(d.spent);
+      const nextUntil = Date.now() + FYNXPLUS_MONTH_MS;
+      await updateDoc(ref, { spent: spent + FYNXPLUS_PRICE, fynxPlusUntil: new Date(nextUntil) });
+      profile.spent = spent + FYNXPLUS_PRICE;
+      profile.fynxPlusUntil = { seconds: Math.floor(nextUntil / 1000), nanoseconds: 0 };
+      if (cached) { cached.spent = profile.spent; cached.fynxPlusUntil = profile.fynxPlusUntil; }
+      toast("FYNX+ renewed for one month. " + formatWorth(FYNXPLUS_PRICE) + " coins were used.");
+    } else {
+      await updateDoc(ref, { fynxPlusUntil: deleteField() });
+      profile.fynxPlusUntil = null;
+      if (cached) cached.fynxPlusUntil = null;
+      toast("FYNX+ cancelled. Not enough coins for the next month.");
+    }
+    renderPass();
+    renderProfile();
+    renderLeaderboard();
+    renderMembers();
+    renderShop();
+    renderClubs();
+  } catch (err) {
+    console.error("FYNX+ monthly check failed:", err);
+  } finally {
+    fynxPlusSyncing = false;
   }
 }
 
@@ -4097,7 +4298,7 @@ function renderPlusActive(root, clubId) {
   const sheet = el("section", "panel club-panel");
   const head = el("div", "club-panel-head");
   head.appendChild(el("h3", "club-panel-title", "Schedule"));
-  head.appendChild(fyPlusTag());
+  head.appendChild(fyPlusTag(profile));
   sheet.appendChild(head);
   sheet.appendChild(el("p", "club-panel-sub", "Events where you are seated. The club owner picks the members."));
   const seats = [];
@@ -4141,7 +4342,7 @@ function renderPlusActive(root, clubId) {
   const rec = el("section", "panel club-panel");
   const rhead = el("div", "club-panel-head");
   rhead.appendChild(el("h3", "club-panel-title", "Record"));
-  rhead.appendChild(fyPlusTag());
+  rhead.appendChild(fyPlusTag(profile));
   rec.appendChild(rhead);
   rec.appendChild(el("p", "club-panel-sub", "Your results, added by the club owner after an event."));
   let top3 = 0;
@@ -4407,7 +4608,7 @@ function renderClubManagePanels(root, clubId) {
     renderAvatar(av, (u && u.avatar) || "", m.displayName || "Member");
     chip.appendChild(av);
     chip.appendChild(el("span", "club-member-name", m.displayName || "Member"));
-    if (isFynxPlus(u)) chip.appendChild(fyPlusTag());
+    if (isFynxPlus(u)) chip.appendChild(fyPlusTag(u));
     const rm = el("button", "chat-link danger", "Remove");
     rm.type = "button";
     rm.addEventListener("click", async () => {
@@ -4483,7 +4684,7 @@ function renderClubManagePanels(root, clubId) {
       const txt = el("div", "club-applicant-text");
       const nameLine = el("div", "club-name-line");
       nameLine.appendChild(el("strong", "", a.displayName || "Member"));
-      if (plus) nameLine.appendChild(fyPlusTag());
+      if (plus) nameLine.appendChild(fyPlusTag(u));
       if (a.ready) nameLine.appendChild(el("span", "badge badge-role-team", "Free"));
       if (a.seated) nameLine.appendChild(el("span", "badge fyplus-badge-sm", "Seated"));
       txt.appendChild(nameLine);

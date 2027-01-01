@@ -78,6 +78,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4"/><path d="M4 5h11l-2 3.5L15 12H4"/><path d="M18 21v-7"/><circle cx="18" cy="11" r="2.2"/></svg>
               Clubs
             </button>
+            <button class="side-link" type="button" data-section="shop">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              Shop
+            </button>
             <button class="side-link" type="button" data-section="members">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               Members
@@ -171,6 +175,7 @@
                   <div class="pass-foot">
                     <strong id="passName">MEMBER</strong>
                     <span id="passSince"></span>
+                    <span class="fyplus-tag hidden" id="passPlus">FYNX+</span>
                   </div>
                   <img src="assets/logo.png" alt="" class="pass-watermark" onerror="this.remove()">
                 </div>
@@ -405,6 +410,19 @@
             </div>
           </section>
 
+          <!-- Shop: spend coins on perks for the whole FYNX company. FYNX+ is in the Premium category. -->
+          <section class="dash-sec is-off" id="shopPanel" data-sec="shop" aria-label="Shop">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Shop</h2>
+                <p class="sec-sub">Spend your coins on perks for the whole FYNX company. Pick a category, then pick an item.</p>
+              </div>
+            </div>
+            <div id="shopRoot">
+              <p class="empty">Loading shop...</p>
+            </div>
+          </section>
+
           <!-- Members: every member sees the list and profiles. Owner and Admin also manage roles. -->
           <section class="dash-sec is-off" id="membersPanel" data-sec="members" aria-label="Members">
             <div class="sec-head">
@@ -483,6 +501,7 @@
                   <p class="hint">JPG or PNG, up to 8 MB. The photo is cropped to a square.</p>
                 </div>
               </div>
+              <p class="profile-plus hidden" id="profilePlusRow"><span class="fyplus-tag">FYNX+</span> <span class="hint" id="profilePlusSince"></span></p>
               <p class="form-section-title">Public profile</p>
               <div class="form-row">
                 <div class="field">
