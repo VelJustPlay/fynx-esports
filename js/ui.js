@@ -246,12 +246,245 @@
     }
   }
 
+  /* ---------- Sliding highlight for tabs, menu bars and chips ---------- */
+  function initSliders() {
+    if (!window.MutationObserver || !Element.prototype.matches) return;
+    var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+    var GROUPS = [
+      { kind: "nav", sel: ".nav-links", item: "a:not(.nav-logout)", active: ".active, [aria-current='page']", remember: true },
+      { kind: "auth", sel: ".tabs", item: ".tab", active: ".active" },
+      { kind: "lb", sel: ".lb-tabs", item: ".lb-tab", active: ".active, [aria-selected='true']" },
+      { kind: "legal", sel: ".legal-tabs", item: "a", active: ".active, [aria-current='page']", remember: true },
+      { kind: "club", sel: ".club-bar, .club-tabs", item: ".club-tab", active: ".active" },
+      { kind: "filters", sel: ".ticket-filters", item: ".filter-chip", active: ".active" },
+      { kind: "sections", sel: ".side-nav", item: ".side-link[data-section]", active: ".is-active" },
+      { kind: "dock", sel: ".mobile-dock", item: ".dock-item", active: ".is-active, [aria-current]" },
+      { kind: "toc", sel: ".legal-toc nav", item: "a", active: ".is-active" },
+      { kind: "dm", sel: ".dm-list", item: ".dm-item", active: ".active" }
+    ];
+
+    var lastKey = {};
+    var tracked = [];
+
+    function itemsOf(container, cfg) {
+      return Array.prototype.slice.call(container.querySelectorAll(cfg.item));
+    }
+
+    function keyOf(el) {
+      if (!el) return "";
+      return el.getAttribute("data-section") || el.getAttribute("data-dock") || el.getAttribute("data-filter") ||
+        el.getAttribute("href") || el.id || (el.textContent || "").trim().toLowerCase();
+    }
+
+    function activeOf(items, cfg) {
+      for (var i = 0; i < items.length; i++) {
+        try { if (items[i].matches(cfg.active)) return items[i]; } catch (err) {}
+      }
+      return null;
+    }
+
+    function setPosition(state, item, animate) {
+      var s = state.slider;
+      var c = state.container;
+      if (!c.isConnected) return false;
+      var ir = item.getBoundingClientRect();
+      var cr = c.getBoundingClientRect();
+      if (ir.width < 1 || ir.height < 1 || cr.width < 1 || cr.height < 1) return false;
+      var x = ir.left - cr.left - c.clientLeft + c.scrollLeft;
+      var y = ir.top - cr.top - c.clientTop + c.scrollTop;
+      if (animate && !reduce) {
+        s.classList.remove("no-anim");
+        void s.offsetWidth;
+      } else {
+        s.classList.add("no-anim");
+      }
+      s.style.width = ir.width.toFixed(2) + "px";
+      s.style.height = ir.height.toFixed(2) + "px";
+      s.style.transform = "translate3d(" + x.toFixed(2) + "px," + y.toFixed(2) + "px,0)";
+      return true;
+    }
+
+    function place(state, item, animate) {
+      var ok = setPosition(state, item, animate);
+      state.slider.classList.toggle("is-on", ok);
+      return ok;
+    }
+
+    function refresh(state, animate) {
+      if (!state.container.isConnected) return;
+      var items = itemsOf(state.container, state.cfg);
+      items.forEach(function (el) {
+        if (!el.classList.contains("fx-tab-item")) el.classList.add("fx-tab-item");
+      });
+      var active = activeOf(items, state.cfg);
+      if (!active) {
+        state.slider.classList.remove("is-on");
+        return;
+      }
+      lastKey[state.cfg.kind] = keyOf(active);
+      place(state, active, animate);
+    }
+
+    function enhance(container, cfg) {
+      var items = itemsOf(container, cfg);
+      if (!items.length) return;
+
+      var slider = document.createElement("span");
+      slider.className = "fx-slider no-anim";
+      slider.setAttribute("aria-hidden", "true");
+      container.insertBefore(slider, container.firstChild);
+      container.classList.add("fx-slider-ready");
+
+      var state = { container: container, cfg: cfg, slider: slider, lockSnapUntil: 0 };
+      container.__fxSlider = state;
+      items.forEach(function (el) { el.classList.add("fx-tab-item"); });
+
+      // Start from the old tab after a page change, or after a redraw of the same bar.
+      var prevKey = lastKey[cfg.kind] || null;
+      if (cfg.remember) {
+        try {
+          var saved = sessionStorage.getItem("fynxTabPrev:" + cfg.kind);
+          if (saved) {
+            prevKey = saved;
+            sessionStorage.removeItem("fynxTabPrev:" + cfg.kind);
+          }
+        } catch (err) {}
+      }
+      var active = activeOf(items, cfg);
+      if (active) lastKey[cfg.kind] = keyOf(active);
+
+      var prevEl = null;
+      if (prevKey) {
+        for (var i = 0; i < items.length; i++) {
+          if (keyOf(items[i]) === prevKey) { prevEl = items[i]; break; }
+        }
+      }
+
+      if (active && prevEl && prevEl !== active && place(state, prevEl, false)) {
+        state.lockSnapUntil = Date.now() + 520;
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { refresh(state, true); });
+        });
+      } else {
+        refresh(state, false);
+      }
+
+      // Remember the active link before a page change, so the bar can slide over.
+      if (cfg.remember) {
+        container.addEventListener("click", function (e) {
+          var a = e.target.closest ? e.target.closest("a[href]") : null;
+          if (!a || !container.contains(a) || a.classList.contains("nav-logout")) return;
+          var cur = activeOf(itemsOf(container, cfg), cfg);
+          if (!cur || cur === a) return;
+          try { sessionStorage.setItem("fynxTabPrev:" + cfg.kind, keyOf(cur)); } catch (err) {}
+        });
+      }
+
+      var scheduled = false;
+      function queue(animate) {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(function () {
+          scheduled = false;
+          refresh(state, animate !== false);
+        });
+      }
+
+      var mo = new MutationObserver(function () {
+        if (Date.now() < state.lockSnapUntil) return;
+        queue(true);
+      });
+      mo.observe(container, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "aria-current", "aria-selected", "aria-pressed"]
+      });
+      state.mo = mo;
+
+      if (window.ResizeObserver) {
+        var ro = new ResizeObserver(function () {
+          if (Date.now() < state.lockSnapUntil) return;
+          queue(false);
+        });
+        ro.observe(container);
+        state.ro = ro;
+      }
+
+      tracked.push(state);
+    }
+
+    function scan() {
+      tracked = tracked.filter(function (state) {
+        if (state.container.isConnected) return true;
+        if (state.mo) state.mo.disconnect();
+        if (state.ro) state.ro.disconnect();
+        return false;
+      });
+      GROUPS.forEach(function (cfg) {
+        var list = document.querySelectorAll(cfg.sel);
+        for (var i = 0; i < list.length; i++) {
+          var c = list[i];
+          var old = c.__fxSlider;
+          if (old) {
+            if (old.slider && old.slider.isConnected) continue;
+            // A redraw cleared the old bar (for example the DM list), so build it again.
+            if (old.mo) old.mo.disconnect();
+            if (old.ro) old.ro.disconnect();
+            delete c.__fxSlider;
+            tracked = tracked.filter(function (state) { return state !== old; });
+          }
+          if (!c.querySelector(cfg.item)) continue;
+          enhance(c, cfg);
+        }
+      });
+    }
+
+    function snapAll() {
+      var now = Date.now();
+      tracked.forEach(function (state) {
+        if (now < state.lockSnapUntil) return;
+        refresh(state, false);
+      });
+    }
+
+    scan();
+
+    var scanRaf = 0;
+    new MutationObserver(function () {
+      if (scanRaf) return;
+      scanRaf = requestAnimationFrame(function () {
+        scanRaf = 0;
+        scan();
+      });
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "aria-current", "aria-selected", "aria-pressed"]
+    });
+
+    window.addEventListener("resize", function () {
+      setTimeout(snapAll, 80);
+    });
+    window.addEventListener("load", function () {
+      setTimeout(snapAll, 450);
+    });
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(function () {
+        setTimeout(snapAll, 40);
+      });
+    }
+  }
+
   initMenu();
   initSections();
   initTicketForm();
   initConfigNotice();
   initMemberCount();
   initLegalToc();
+  initSliders();
 })();
 
 // Small visual touches loaded next to this file.
