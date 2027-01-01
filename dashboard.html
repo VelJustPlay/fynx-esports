@@ -74,6 +74,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
               Events
             </button>
+            <button class="side-link" type="button" data-section="clubs">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4"/><path d="M4 5h11l-2 3.5L15 12H4"/><path d="M18 21v-7"/><circle cx="18" cy="11" r="2.2"/></svg>
+              Clubs
+            </button>
             <button class="side-link" type="button" data-section="members">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               Members
@@ -268,6 +272,7 @@
                       <label for="ticketCategory">Category</label>
                       <select id="ticketCategory">
                         <option value="Tryout">Tryout / join the team</option>
+                        <option value="Club">Create a club</option>
                         <option value="Scrim">Scrim / match request</option>
                         <option value="Sponsor">Sponsorship</option>
                         <option value="Support">Site or account problem</option>
@@ -384,6 +389,19 @@
               <div class="event-list" id="eventList">
                 <p class="empty">Loading events...</p>
               </div>
+            </div>
+          </section>
+
+          <!-- Clubs: apply to join a club, then use the private club page (leagues, race sheet, driver record, FYNX+) -->
+          <section class="dash-sec is-off" id="clubsPanel" data-sec="clubs" aria-label="Clubs">
+            <div class="sec-head">
+              <div>
+                <h2 class="sec-title">Clubs</h2>
+                <p class="sec-sub">Join a club to see its leagues and your driver page. You need the Team role to apply.</p>
+              </div>
+            </div>
+            <div id="clubsRoot">
+              <p class="empty">Loading clubs...</p>
             </div>
           </section>
 

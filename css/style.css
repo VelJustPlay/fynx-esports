@@ -2361,6 +2361,327 @@ button.event-person:hover { border-color: var(--accent-line); }
   .season-cols { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ---------- Clubs and FYNX+ Driver Pass ---------- */
+.clubs-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.club-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.club-tab {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.club-tab:hover { color: var(--text); border-color: var(--line-strong); }
+.club-tab.active {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+.club-loading { color: var(--muted); font-size: 0.82rem; }
+
+.club-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+}
+
+.club-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  min-width: 0;
+}
+
+.club-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.club-icon {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-size: 1.4rem;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.club-icon-lg { width: 58px; height: 58px; font-size: 1.75rem; border-radius: 16px; }
+.club-logo {
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+  border-color: var(--line-strong);
+  border-radius: 50%;
+}
+.club-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.club-logo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.club-logo-preview {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  flex: 0 0 auto;
+}
+.club-logo-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.club-logo-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.club-logo-row .club-actions { margin-top: 0; }
+
+.club-card-title { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.club-name { margin: 0; font-size: 1.04rem; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.club-meta-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.club-tagline { margin: 0; color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
+.club-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
+.club-card .club-form { margin-top: 0; }
+
+.club-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.club-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.club-form .field { margin: 0 0 8px; }
+.club-form.club-inline { margin-top: 4px; background: transparent; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+
+.club-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+}
+.club-hero-text { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.club-hero-name { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.club-panel { display: flex; flex-direction: column; gap: 10px; }
+.club-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.club-panel-title { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
+.club-panel-sub { margin: 0; color: var(--muted); font-size: 0.86rem; }
+.club-panel .empty { margin: 0; }
+
+/* FYNX+ Driver Pass: dark card with a gold accent. */
+.fyplus-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background:
+    radial-gradient(120% 130% at 0% 0%, rgba(251, 191, 36, 0.16), transparent 55%),
+    linear-gradient(180deg, #17151f, #111118);
+}
+.fyplus-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fyplus-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #1a1303;
+  background: linear-gradient(135deg, #ffe08a, #fbbf24 55%, #d99a10);
+}
+.fyplus-title { margin: 0; font-size: 1.16rem; font-weight: 800; letter-spacing: -0.01em; color: #ffe9b0; }
+.fyplus-sub { margin: 0; color: var(--muted); font-size: 0.87rem; }
+.fyplus-list {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #d9d5e6;
+  font-size: 0.88rem;
+}
+.fyplus-list li::marker { color: #fbbf24; }
+.fyplus-price-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(251, 191, 36, 0.18);
+}
+.fyplus-balance { color: var(--muted); font-size: 0.86rem; }
+.fyplus-balance strong { color: var(--text); }
+.fyplus-price { color: #ffe08a; font-weight: 800; font-size: 0.98rem; }
+.fyplus-buy { width: 100%; }
+.fyplus-buy:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.fyplus-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffe9b0;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+  white-space: nowrap;
+}
+.fyplus-badge-sm {
+  color: #ffe9b0;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.14);
+}
+
+/* Race sheet */
+.race-sheet-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.race-sheet-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.race-sheet-league { font-size: 0.96rem; overflow-wrap: anywhere; }
+.race-sheet-time { color: #ffe08a; font-size: 0.84rem; font-weight: 600; }
+.race-sheet-meta { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.race-sheet-row .btn { align-self: flex-start; }
+
+/* Driver record */
+.club-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.club-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.club-stat-label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.club-stat-value { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; color: #ffe9b0; }
+.club-result-list { display: flex; flex-direction: column; gap: 6px; }
+.club-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 0.85rem;
+}
+.club-result-league { font-weight: 600; overflow-wrap: anywhere; }
+.club-result-driver { color: var(--text); }
+.club-result-place { color: #ffe08a; font-weight: 700; }
+.club-result-coins { color: #6ee7b7; font-weight: 600; }
+.club-result-date { color: var(--muted); margin-left: auto; }
+.club-result-row .chat-link { margin-left: auto; }
+
+/* Leagues */
+.club-league {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.club-league-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.club-league-name { font-size: 0.98rem; overflow-wrap: anywhere; }
+.club-league-top .chat-link.danger { margin-left: auto; }
+.club-league-time { color: #ffe08a; font-size: 0.83rem; font-weight: 600; }
+.club-league-info { margin: 0; color: var(--muted); font-size: 0.86rem; overflow-wrap: anywhere; }
+.club-league-people { display: flex; flex-direction: column; gap: 2px; }
+.club-people-line { color: var(--muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.club-league .empty { margin: 0; }
+
+/* Applicants and members in the Manage view */
+.club-applicant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.club-applicant.ready-gold {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.1), var(--bg-soft) 60%);
+}
+.club-applicant-who { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 190px; }
+.club-applicant-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.club-applicant-sub { color: var(--muted); font-size: 0.78rem; }
+.club-applicant-note { margin: 0; color: #d9d5e6; font-size: 0.84rem; overflow-wrap: anywhere; }
+.club-applicant .club-actions { margin-top: 0; }
+.club-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.club-member-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.club-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 0.85rem;
+}
+.club-member-chip .avatar { width: 26px; height: 26px; font-size: 0.68rem; }
+.club-member-name { font-weight: 600; }
+
+@media (max-width: 640px) {
+  .club-grid { grid-template-columns: minmax(0, 1fr); }
+  .club-form-row { grid-template-columns: minmax(0, 1fr); }
+  .club-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .club-hero { padding: 15px; }
+  .fyplus-card { padding: 16px; }
+  .club-applicant .club-actions { width: 100%; }
+  .club-applicant .club-actions .btn { flex: 1 1 auto; }
+}
+
 /* Respect users who ask for less motion */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

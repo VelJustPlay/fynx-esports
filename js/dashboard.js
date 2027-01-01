@@ -46,7 +46,7 @@ let broadcastUnsub = null;
 let broadcastData = null;
 let ownBroadcastPending = false;
 let broadcastImage = "";
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, streak: 0, bestStreak: 0, lastStreakDay: "" };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, spent: 0, fynxPlusSeason: 0, streak: 0, bestStreak: 0, lastStreakDay: "" };
 let eventsUnsub = null;
 let eventsData = [];
 const eventSignups = {};
@@ -211,6 +211,8 @@ if (!isConfigured) {
   $("dashGrid").classList.add("hidden");
   $("messagesPanel").classList.add("hidden");
   $("eventsPanel").classList.add("hidden");
+  const clubsPanel$$ = $("clubsPanel");
+  if (clubsPanel$$) clubsPanel$$.classList.add("hidden");
   $("membersPanel").classList.add("hidden");
   $("logoutBtn").classList.add("hidden");
 } else {
@@ -270,6 +272,8 @@ if (!isConfigured) {
         youtube: "",
         x: "",
         worth: 0,
+        spent: 0,
+        fynxPlusSeason: 0,
         streak: 0,
         bestStreak: 0,
         lastStreakDay: ""
@@ -302,6 +306,7 @@ if (!isConfigured) {
     watchBroadcast();
     Object.assign(ticketSeen, loadTicketSeen());
     watchSeasons();
+    loadClubs();
   });
 }
 
@@ -425,6 +430,8 @@ async function loadProfile() {
     youtube: data.youtube || "",
     x: data.x || "",
     worth: normalizeWorth(data.worth),
+    spent: normalizeSpent(data.spent),
+    fynxPlusSeason: Number(data.fynxPlusSeason) || 0,
     streak: normalizeStreak(data.streak),
     bestStreak: normalizeStreak(data.bestStreak),
     lastStreakDay: typeof data.lastStreakDay === "string" ? data.lastStreakDay : ""
@@ -497,7 +504,23 @@ function watchOwnProfile() {
     if (nextWorth !== profile.worth) {
       profile.worth = nextWorth;
       renderPass();
+      if (typeof renderClubs === "function") renderClubs();
       changed = true;
+    }
+
+    const nextSpent = normalizeSpent(data.spent);
+    const nextPlus = Number(data.fynxPlusSeason) || 0;
+    if (nextSpent !== profile.spent || nextPlus !== profile.fynxPlusSeason) {
+      profile.spent = nextSpent;
+      profile.fynxPlusSeason = nextPlus;
+      const mine = membersCache.find((m) => m.id === currentUser.uid);
+      if (mine) {
+        mine.spent = nextSpent;
+        mine.fynxPlusSeason = nextPlus;
+      }
+      renderLeaderboard();
+      renderMembers();
+      if (typeof renderClubs === "function") renderClubs();
     }
 
     const nextStreak = normalizeStreak(data.streak);
@@ -888,6 +911,7 @@ function renderMembers() {
     who.appendChild(avatar);
     const info = el("div", "member-info");
     info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
+    if (isFynxPlus(u)) info.appendChild(fyPlusTag());
     if (profile.role === "owner") {
       info.appendChild(el("span", "", emailsById[u.id] || "No email"));
     } else {
@@ -1173,6 +1197,7 @@ function lbRow(u, rank, activeValue, rightNode, topTag) {
 
   const info = el("span", "lb-info");
   info.appendChild(el("strong", "", (u.displayName || "Member") + (u.id === currentUser.uid ? " (you)" : "")));
+  if (isFynxPlus(u)) info.appendChild(fyPlusTag());
   info.appendChild(el("span", "badge badge-" + roleInfo(role).cls, roleInfo(role).badge));
   row.appendChild(info);
 
@@ -1276,9 +1301,15 @@ function watchSeasons() {
   if (!seasonUnsub) {
     seasonUnsub = onSnapshot(doc(db, "meta", "season"), (snap) => {
       const d = snap.exists() ? snap.data() : null;
+      const prevSeason = seasonNumber;
       seasonNumber = d && Number.isInteger(d.number) && d.number >= 1 ? d.number : 1;
       seasonStartedAt = d && d.startedAt ? d.startedAt : null;
       renderSeasonInfo();
+      if (prevSeason !== seasonNumber) {
+        renderLeaderboard();
+        renderMembers();
+        if (typeof renderClubs === "function") renderClubs();
+      }
     }, (err) => console.error("Season watch failed:", err));
   }
   if (!seasonsUnsub) {
@@ -1364,7 +1395,7 @@ async function startNewSeason() {
   const finishing = seasonNumber;
   const ok = window.confirm(
     `Start season ${finishing + 1}? The results of season ${finishing} go to the history list. ` +
-    "The worth of every member goes back to 0. Streaks stay. This cannot be undone."
+    "The worth and unspent coins of every member go back to 0. Streaks stay. FYNX+ ends with the season. This cannot be undone."
   );
   if (!ok) return;
   btn.disabled = true;
@@ -1410,12 +1441,13 @@ async function startNewSeason() {
       streak: streakTop
     });
 
-    // 2. Reset the worth of every member who has one. Streaks stay. Batches of 400 writes.
-    const reset = users.filter((u) => normalizeWorth(u.worth) > 0);
+    // 2. Reset the worth and unspent coins of every member who has them. Streaks stay.
+    //    Batches of 400 writes.
+    const reset = users.filter((u) => normalizeWorth(u.worth) > 0 || normalizeSpent(u.spent) > 0);
     for (let i = 0; i < reset.length; i += 400) {
       const batch = writeBatch(db);
       reset.slice(i, i + 400).forEach((u) => {
-        batch.update(doc(db, "users", u.id), { worth: 0 });
+        batch.update(doc(db, "users", u.id), { worth: 0, spent: 0 });
       });
       await batch.commit();
     }
@@ -1430,7 +1462,9 @@ async function startNewSeason() {
     // 4. Update this page at once.
     if (reset.some((u) => u.id === currentUser.uid)) {
       profile.worth = 0;
+      profile.spent = 0;
       renderPass();
+      if (typeof renderClubs === "function") renderClubs();
     }
     await loadMembers();
     toast(`Season ${finishing + 1} started.`);
@@ -3260,3 +3294,1332 @@ $("eventForm").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+
+/* ---------- Clubs: join a club, leagues, race sheet, driver record and FYNX+ ---------- */
+// A club has a public card (name, game, short line) and a private page for its members.
+// The Owner and Admin approve join applications, add leagues, seat drivers and add results.
+// FYNX+ costs 500 coins for the season. The balance is worth minus spent.
+const FYNXPLUS_PRICE = 500;
+
+let clubsData = [];
+let clubsLoading = false;
+let clubsError = "";
+const clubMembership = {};
+const clubMyApplications = {};
+const clubMembers = {};
+const clubLeagues = {};
+const clubApplicants = {};
+const clubResults = {};
+const clubApplications = {};
+let clubView = "list"; // "list" | "mine" | "manage"
+let clubMineId = null;
+let clubManageId = null;
+const clubUi = { newClub: false, applyId: null, leagueApplyId: null, newLeague: false, newResult: false };
+
+function normalizeSpent(value) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n;
+}
+
+// Coins the member can still spend: worth minus spent.
+function coinBalance() {
+  return Math.max(0, normalizeWorth(profile.worth) - normalizeSpent(profile.spent));
+}
+
+function isFynxPlus(u) {
+  return !!u && Number(u.fynxPlusSeason) === Number(seasonNumber);
+}
+
+function fyPlusTag() {
+  return el("span", "fyplus-tag", "FYNX+");
+}
+
+function clubById(id) {
+  return clubsData.find((c) => c.id === id) || null;
+}
+
+function clubName(clubId) {
+  const c = clubById(clubId);
+  return c ? (c.name || "Club") : "";
+}
+
+function myClubIds() {
+  return clubsData.filter((c) => clubMembership[c.id]).map((c) => c.id);
+}
+
+function ordinal(n) {
+  const num = Number(n) || 0;
+  if (!num) return "—";
+  const mod100 = num % 100;
+  if (mod100 >= 11 && mod100 <= 13) return num + "th";
+  const mod10 = num % 10;
+  return num + (mod10 === 1 ? "st" : mod10 === 2 ? "nd" : mod10 === 3 ? "rd" : "th");
+}
+
+function formatFullDate(ms) {
+  if (!ms) return "";
+  return new Date(ms).toLocaleString([], { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function formatShortDate(ms) {
+  if (!ms) return "";
+  return new Date(ms).toLocaleDateString([], { day: "2-digit", month: "short" });
+}
+
+// Save a race reminder as an .ics file. Phones open it in the calendar.
+function downloadIcs(title, start, description) {
+  try {
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = (d) => d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T" + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + "Z";
+    const startDate = new Date(start);
+    const endDate = new Date(start + 60 * 60 * 1000);
+    const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//FYNX Esports//Clubs//EN",
+      "BEGIN:VEVENT",
+      "UID:" + Date.now() + "@fynx-esports",
+      "DTSTAMP:" + stamp(new Date()),
+      "DTSTART:" + stamp(startDate),
+      "DTEND:" + stamp(endDate),
+      "SUMMARY:" + esc(title),
+      "DESCRIPTION:" + esc(description || ""),
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ];
+    const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const base = String(title || "race").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).toLowerCase();
+    a.download = (base || "race") + ".ics";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast("Calendar file saved. Open it to add the race.");
+  } catch (err) {
+    console.error(err);
+    toast("Could not make the calendar file.");
+  }
+}
+
+async function loadClubs() {
+  if (!currentUser) return;
+  clubsLoading = true;
+  clubsError = "";
+  try {
+    const snap = await getDocs(collection(db, "clubs"));
+    clubsData = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    clubsData.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
+    for (const c of clubsData) {
+      try {
+        const reads = await Promise.all([
+          getDoc(doc(db, "clubs", c.id, "members", currentUser.uid)),
+          getDoc(doc(db, "clubs", c.id, "applications", currentUser.uid))
+        ]);
+        clubMembership[c.id] = reads[0].exists();
+        clubMyApplications[c.id] = reads[1].exists();
+      } catch (err) {
+        console.error("Club membership read failed:", err);
+        clubMembership[c.id] = false;
+        clubMyApplications[c.id] = false;
+      }
+    }
+    const mine = myClubIds();
+    if (clubView === "mine") {
+      if (!clubMineId || !clubMembership[clubMineId]) clubMineId = mine[0] || null;
+      if (clubMineId) await loadClubData(clubMineId);
+      else clubView = "list";
+    } else if (clubView === "manage" && clubManageId && clubById(clubManageId)) {
+      await loadClubData(clubManageId);
+    }
+  } catch (err) {
+    console.error(err);
+    clubsError = "Could not load the clubs. Please try again later.";
+  }
+  clubsLoading = false;
+  renderClubs();
+}
+
+async function loadClubData(clubId) {
+  if (!clubId) return;
+  const snaps = await Promise.all([
+    getDocs(collection(db, "clubs", clubId, "members")),
+    getDocs(collection(db, "clubs", clubId, "leagues")),
+    getDocs(collection(db, "clubs", clubId, "results")),
+    canManageRoles ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] })
+  ]);
+  clubMembers[clubId] = snaps[0].docs.map((d) => ({ id: d.id, ...d.data() }));
+  clubLeagues[clubId] = snaps[1].docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => {
+      const am = tsMillis(a.nextRaceAt) || Number.MAX_SAFE_INTEGER;
+      const bm = tsMillis(b.nextRaceAt) || Number.MAX_SAFE_INTEGER;
+      return am - bm || String(a.name || "").localeCompare(String(b.name || ""));
+    });
+  clubResults[clubId] = snaps[2].docs.map((d) => ({ id: d.id, ...d.data() }));
+  clubResults[clubId].sort((a, b) => tsNewest(b.racedAt) - tsNewest(a.racedAt));
+  clubApplications[clubId] = snaps[3].docs.map((d) => ({ id: d.id, ...d.data() }));
+  clubApplicants[clubId] = {};
+  for (const l of clubLeagues[clubId]) {
+    const aSnap = await getDocs(collection(db, "clubs", clubId, "leagues", l.id, "applicants"));
+    clubApplicants[clubId][l.id] = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  }
+}
+
+function renderClubs() {
+  const root = $("clubsRoot");
+  if (!root) return;
+  root.innerHTML = "";
+  root.className = "clubs-root";
+
+  if (clubsError) {
+    root.appendChild(el("p", "empty", clubsError));
+    const retry = el("button", "btn btn-ghost btn-sm", "Try again");
+    retry.type = "button";
+    retry.addEventListener("click", () => loadClubs());
+    root.appendChild(retry);
+    return;
+  }
+
+  const mine = myClubIds();
+  const tabBar = el("div", "club-bar");
+  const tabAll = el("button", "club-tab" + (clubView === "list" ? " active" : ""), "All clubs");
+  tabAll.type = "button";
+  tabAll.addEventListener("click", () => { clubView = "list"; renderClubs(); });
+  tabBar.appendChild(tabAll);
+  if (mine.length || clubView === "mine") {
+    const tabMine = el("button", "club-tab" + (clubView === "mine" ? " active" : ""), "My clubs");
+    tabMine.type = "button";
+    tabMine.addEventListener("click", async () => {
+      clubView = "mine";
+      const list = myClubIds();
+      clubMineId = list.includes(clubMineId) ? clubMineId : list[0] || null;
+      if (clubMineId) {
+        try { await loadClubData(clubMineId); } catch (err) { console.error(err); toast("Could not load the club. Please try again later."); }
+      }
+      renderClubs();
+    });
+    tabBar.appendChild(tabMine);
+  }
+  if (clubsLoading) tabBar.appendChild(el("span", "club-loading", "Loading..."));
+  root.appendChild(tabBar);
+
+  if (clubView === "mine") {
+    if (!mine.length) {
+      root.appendChild(el("p", "empty", "You are not in a club yet. Apply to a club in All clubs."));
+      return;
+    }
+    const id = mine.includes(clubMineId) ? clubMineId : mine[0];
+    clubMineId = id;
+    renderClubPage(root, id, false);
+    return;
+  }
+  if (clubView === "manage" && canManageRoles && clubById(clubManageId)) {
+    renderClubPage(root, clubManageId, true);
+    return;
+  }
+  renderClubList(root);
+}
+
+function renderClubList(root) {
+  if (canManageRoles) {
+    const top = el("div", "club-bar");
+    const btn = el("button", "btn btn-primary btn-sm", clubUi.newClub ? "Close form" : "New club");
+    btn.type = "button";
+    btn.addEventListener("click", () => { clubUi.newClub = !clubUi.newClub; renderClubs(); });
+    top.appendChild(btn);
+    if (!clubsData.length) top.appendChild(el("span", "hint", "Create your first club, for example Racing."));
+    root.appendChild(top);
+    if (clubUi.newClub) root.appendChild(buildClubForm());
+  }
+  if (!clubsData.length) {
+    root.appendChild(el("p", "empty", canManageRoles ? "No clubs yet. Press New club to add one." : "No clubs yet. Check back soon."));
+    return;
+  }
+  const grid = el("div", "club-grid");
+  for (const c of clubsData) grid.appendChild(buildClubCard(c));
+  root.appendChild(grid);
+}
+
+// Shrink a club logo to a small data URL. Uses PNG when it fits, else JPEG.
+function compressClubLogo(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxPx = 360;
+        const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        let dataUrl = canvas.toDataURL("image/png");
+        if (dataUrl.length > 240000) dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        resolve(dataUrl);
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read the image."));
+    };
+    img.src = url;
+  });
+}
+
+function buildClubForm() {
+  const form = el("form", "club-form");
+  form.noValidate = true;
+  let logoData = "";
+  const nameField = el("div", "field");
+  nameField.appendChild(el("label", "", "Club name"));
+  const name = document.createElement("input");
+  name.type = "text"; name.maxLength = 40; name.placeholder = "For example: Axion Klyro Racing"; name.required = true;
+  nameField.appendChild(name);
+  form.appendChild(nameField);
+  const row = el("div", "club-form-row");
+  const gameField = el("div", "field");
+  gameField.appendChild(el("label", "", "Game"));
+  const game = document.createElement("input");
+  game.type = "text"; game.maxLength = 40; game.placeholder = "For example: Roblox racing"; game.required = true;
+  gameField.appendChild(game);
+  row.appendChild(gameField);
+  const iconField = el("div", "field");
+  iconField.appendChild(el("label", "", "Icon (one emoji)"));
+  const icon = document.createElement("input");
+  icon.type = "text"; icon.maxLength = 8; icon.value = "🏁";
+  iconField.appendChild(icon);
+  row.appendChild(iconField);
+  form.appendChild(row);
+
+  const logoField = el("div", "field");
+  logoField.appendChild(el("label", "", "Logo (optional)"));
+  const logoRow = el("div", "club-logo-row");
+  const logoPreview = el("div", "club-logo-preview hidden");
+  const logoImg = document.createElement("img");
+  logoImg.alt = "Club logo";
+  logoPreview.appendChild(logoImg);
+  logoRow.appendChild(logoPreview);
+  const logoBtns = el("div", "club-actions");
+  const logoInput = document.createElement("input");
+  logoInput.type = "file"; logoInput.accept = "image/png,image/jpeg,image/webp"; logoInput.className = "club-logo-input";
+  const logoPick = el("label", "btn btn-ghost btn-sm", "Choose logo");
+  logoPick.setAttribute("for", "clubLogoInput");
+  logoInput.id = "clubLogoInput";
+  const logoRemove = el("button", "btn btn-ghost btn-sm hidden", "Remove logo");
+  logoRemove.type = "button";
+  logoBtns.appendChild(logoPick);
+  logoBtns.appendChild(logoRemove);
+  logoRow.appendChild(logoBtns);
+  logoRow.appendChild(logoInput);
+  logoField.appendChild(logoRow);
+  logoField.appendChild(el("p", "hint", "A round badge or team logo. It shows on the club card and the club page."));
+  form.appendChild(logoField);
+  logoInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return showMsg(msg, "Choose an image file (PNG or JPG).", "error");
+    if (file.size > 6 * 1024 * 1024) return showMsg(msg, "The logo is too big. Use a file below 6 MB.", "error");
+    try {
+      showMsg(msg, "Adding logo...", "info");
+      const dataUrl = await compressClubLogo(file);
+      if (dataUrl.length > 240000) return showMsg(msg, "The logo is too big. Choose a smaller one.", "error");
+      logoData = dataUrl;
+      logoImg.src = dataUrl;
+      logoPreview.classList.remove("hidden");
+      logoRemove.classList.remove("hidden");
+      showMsg(msg, "", "");
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not read the logo. Try again.", "error");
+    }
+  });
+  logoRemove.addEventListener("click", () => {
+    logoData = "";
+    logoInput.value = "";
+    logoImg.removeAttribute("src");
+    logoPreview.classList.add("hidden");
+    logoRemove.classList.add("hidden");
+  });
+
+  const tagField = el("div", "field");
+  tagField.appendChild(el("label", "", "Short line (optional)"));
+  const tagline = document.createElement("input");
+  tagline.type = "text"; tagline.maxLength = 120; tagline.placeholder = "What the club does";
+  tagField.appendChild(tagline);
+  form.appendChild(tagField);
+  const msg = el("p", "form-msg");
+  msg.setAttribute("role", "alert");
+  form.appendChild(msg);
+  const actions = el("div", "club-actions");
+  const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => { clubUi.newClub = false; renderClubs(); });
+  const save = el("button", "btn btn-primary btn-sm", "Create club");
+  save.type = "submit";
+  actions.appendChild(cancel);
+  actions.appendChild(save);
+  form.appendChild(actions);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const n = name.value.trim();
+    const g = game.value.trim();
+    const t = tagline.value.trim();
+    const ic = icon.value.trim() || "🏁";
+    if (n.length < 2 || n.length > 40) return showMsg(msg, "The club name needs 2 to 40 characters.", "error");
+    if (!g || g.length > 40) return showMsg(msg, "Write the game name.", "error");
+    if (t.length > 120) return showMsg(msg, "The short line is too long.", "error");
+    save.disabled = true;
+    try {
+      await addDoc(collection(db, "clubs"), {
+        name: n,
+        game: g,
+        tagline: t,
+        icon: ic,
+        logo: logoData,
+        createdAt: serverTimestamp(),
+        createdBy: currentUser.uid
+      });
+      clubUi.newClub = false;
+      toast("Club created.");
+      await loadClubs();
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not create the club. Try again.", "error");
+      save.disabled = false;
+    }
+  });
+  return form;
+}
+
+// Icon block for a club: logo picture if the club has one, else the emoji.
+function clubIconNode(c, large) {
+  if (c && c.logo) {
+    const box = el("div", "club-icon club-logo" + (large ? " club-icon-lg" : ""));
+    const img = document.createElement("img");
+    img.src = c.logo;
+    img.alt = (c.name || "Club") + " logo";
+    img.loading = "lazy";
+    box.appendChild(img);
+    return box;
+  }
+  return el("div", "club-icon" + (large ? " club-icon-lg" : ""), (c && c.icon) || "🏁");
+}
+
+function buildClubCard(c) {
+  const card = el("article", "club-card");
+  const top = el("div", "club-card-top");
+  top.appendChild(clubIconNode(c, false));
+  const titleWrap = el("div", "club-card-title");
+  titleWrap.appendChild(el("h3", "club-name", c.name || "Club"));
+  if (c.game) {
+    const meta = el("div", "club-meta-row");
+    meta.appendChild(el("span", "badge badge-event", c.game));
+    titleWrap.appendChild(meta);
+  }
+  top.appendChild(titleWrap);
+  card.appendChild(top);
+  if (c.tagline) card.appendChild(el("p", "club-tagline", c.tagline));
+
+  const member = !!clubMembership[c.id];
+  const applied = !!clubMyApplications[c.id];
+  const actions = el("div", "club-actions");
+
+  if (member) {
+    actions.appendChild(el("span", "badge badge-role-team", "Member"));
+    const open = el("button", "btn btn-primary btn-sm", "Open my club");
+    open.type = "button";
+    open.addEventListener("click", async () => {
+      clubView = "mine";
+      clubMineId = c.id;
+      try { await loadClubData(c.id); } catch (err) { console.error(err); toast("Could not load the club. Please try again later."); }
+      renderClubs();
+    });
+    actions.appendChild(open);
+  } else if (applied) {
+    actions.appendChild(el("span", "badge badge-open", "Application sent"));
+    const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", async () => {
+      cancel.disabled = true;
+      try {
+        await deleteDoc(doc(db, "clubs", c.id, "applications", currentUser.uid));
+        toast("Application cancelled.");
+        await loadClubs();
+      } catch (err) {
+        console.error(err);
+        cancel.disabled = false;
+        toast("Could not cancel the application. Try again.");
+      }
+    });
+    actions.appendChild(cancel);
+  } else if (profile.role === "team") {
+    const apply = el("button", "btn btn-primary btn-sm", "Apply to join");
+    apply.type = "button";
+    apply.addEventListener("click", () => { clubUi.applyId = clubUi.applyId === c.id ? null : c.id; renderClubs(); });
+    actions.appendChild(apply);
+  } else {
+    actions.appendChild(el("span", "hint", "Needs the Team role to join."));
+  }
+
+  if (canManageRoles) {
+    const manage = el("button", "btn btn-ghost btn-sm", "Manage");
+    manage.type = "button";
+    manage.addEventListener("click", async () => {
+      clubView = "manage";
+      clubManageId = c.id;
+      try { await loadClubData(c.id); } catch (err) { console.error(err); toast("Could not load the club. Please try again later."); }
+      renderClubs();
+    });
+    actions.appendChild(manage);
+  }
+  card.appendChild(actions);
+
+  if (!member && !applied && profile.role === "team" && clubUi.applyId === c.id) {
+    const form = el("form", "club-form");
+    form.noValidate = true;
+    const field = el("div", "field");
+    field.appendChild(el("label", "", "Why do you want to join? (optional)"));
+    const note = document.createElement("textarea");
+    note.maxLength = 200;
+    note.placeholder = "Short note for the Owner or Admin";
+    field.appendChild(note);
+    form.appendChild(field);
+    const msg = el("p", "form-msg");
+    msg.setAttribute("role", "alert");
+    form.appendChild(msg);
+    const btns = el("div", "club-actions");
+    const send = el("button", "btn btn-primary btn-sm", "Send application");
+    send.type = "submit";
+    btns.appendChild(send);
+    form.appendChild(btns);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = note.value.trim();
+      if (text.length > 200) return showMsg(msg, "The note is too long.", "error");
+      send.disabled = true;
+      try {
+        await setDoc(doc(db, "clubs", c.id, "applications", currentUser.uid), {
+          uid: currentUser.uid,
+          displayName: profile.displayName || "Member",
+          note: text,
+          createdAt: serverTimestamp()
+        });
+        clubUi.applyId = null;
+        toast("Application sent.");
+        await loadClubs();
+      } catch (err) {
+        console.error(err);
+        showMsg(msg, "Could not send the application. Try again.", "error");
+        send.disabled = false;
+      }
+    });
+    card.appendChild(form);
+  }
+  return card;
+}
+
+function renderClubPage(root, clubId, manage) {
+  const club = clubById(clubId);
+  if (!club) {
+    root.appendChild(el("p", "empty", "Club not found."));
+    return;
+  }
+
+  const back = el("div", "club-bar");
+  const backBtn = el("button", "btn btn-ghost btn-sm", "← All clubs");
+  backBtn.type = "button";
+  backBtn.addEventListener("click", () => { clubView = "list"; renderClubs(); });
+  back.appendChild(backBtn);
+  if (manage) back.appendChild(el("span", "badge badge-role-admin", "Owner / Admin view"));
+  root.appendChild(back);
+
+  const hero = el("div", "club-hero");
+  hero.appendChild(clubIconNode(club, true));
+  const heroText = el("div", "club-hero-text");
+  heroText.appendChild(el("h3", "club-hero-name", club.name || "Club"));
+  const heroMeta = el("div", "club-meta-row");
+  if (club.game) heroMeta.appendChild(el("span", "badge badge-event", club.game));
+  if (manage) heroMeta.appendChild(el("span", "count-badge", "Manage"));
+  heroText.appendChild(heroMeta);
+  if (club.tagline) heroText.appendChild(el("p", "club-tagline", club.tagline));
+  hero.appendChild(heroText);
+  root.appendChild(hero);
+
+  if (!manage) {
+    const mine = myClubIds();
+    if (mine.length > 1) {
+      const chips = el("div", "club-bar");
+      for (const id of mine) {
+        const c = clubById(id);
+        const chip = el("button", "club-tab" + (id === clubId ? " active" : ""), (c && c.icon ? c.icon + " " : "") + ((c && c.name) || "Club"));
+        chip.type = "button";
+        chip.addEventListener("click", async () => {
+          clubMineId = id;
+          try { await loadClubData(id); } catch (err) { console.error(err); }
+          renderClubs();
+        });
+        chips.appendChild(chip);
+      }
+      root.appendChild(chips);
+    }
+  }
+
+  if (manage) {
+    renderClubManagePanels(root, clubId);
+    return;
+  }
+
+  if (isFynxPlus(profile)) renderPlusActive(root, clubId);
+  else renderPlusPromo(root);
+
+  renderClubLeagues(root, clubId);
+
+  if (canManageRoles) {
+    const bar = el("div", "club-bar");
+    const mng = el("button", "btn btn-ghost btn-sm", "Manage this club");
+    mng.type = "button";
+    mng.addEventListener("click", async () => {
+      clubView = "manage";
+      clubManageId = clubId;
+      try { await loadClubData(clubId); } catch (err) { console.error(err); }
+      renderClubs();
+    });
+    bar.appendChild(mng);
+    root.appendChild(bar);
+  }
+}
+
+function renderPlusPromo(root) {
+  const card = el("section", "fyplus-card");
+  const head = el("div", "fyplus-head");
+  head.appendChild(el("span", "fyplus-badge", "FYNX+"));
+  head.appendChild(el("h3", "fyplus-title", "Driver Pass"));
+  card.appendChild(head);
+  card.appendChild(el("p", "fyplus-sub", "For this season. One payment in coins, no weekly fee. Ends when the Owner starts a new season."));
+  const list = el("ul", "fyplus-list");
+  for (const t of [
+    "Race sheet: your leagues, car, time and teammates in one card, with an Add to calendar button.",
+    "Available list: a gold mark when you are free to drive.",
+    "Driver record: races, podiums, best finish and coins earned.",
+    "FYNX+ tag next to your name in the member list and the leaderboard."
+  ]) list.appendChild(el("li", "", t));
+  card.appendChild(list);
+  const priceRow = el("div", "fyplus-price-row");
+  const bal = el("span", "fyplus-balance");
+  bal.appendChild(document.createTextNode("Your coins: "));
+  const balNum = document.createElement("strong");
+  balNum.textContent = formatWorth(coinBalance());
+  bal.appendChild(balNum);
+  priceRow.appendChild(bal);
+  priceRow.appendChild(el("span", "fyplus-price", formatWorth(FYNXPLUS_PRICE) + " coins"));
+  card.appendChild(priceRow);
+  const enough = coinBalance() >= FYNXPLUS_PRICE;
+  if (!enough) {
+    card.appendChild(el("p", "hint", "You need " + formatWorth(FYNXPLUS_PRICE - coinBalance()) + " more coins. You get coins from race results."));
+  }
+  const btn = el("button", "btn btn-primary fyplus-buy", "Get FYNX+ for " + formatWorth(FYNXPLUS_PRICE) + " coins");
+  btn.type = "button";
+  btn.disabled = !enough;
+  btn.addEventListener("click", () => buyFynxPlus(btn));
+  card.appendChild(btn);
+  root.appendChild(card);
+}
+
+async function buyFynxPlus(btn) {
+  if (!currentUser) return;
+  btn.disabled = true;
+  try {
+    const price = FYNXPLUS_PRICE;
+    const season = Number(seasonNumber);
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, "users", currentUser.uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("no-profile");
+      const d = snap.data();
+      if (Number(d.fynxPlusSeason) === season) throw new Error("already");
+      const worth = normalizeWorth(d.worth);
+      const spent = normalizeSpent(d.spent);
+      if (worth - spent < price) throw new Error("coins");
+      tx.update(ref, { spent: spent + price, fynxPlusSeason: season });
+    });
+    profile.spent = normalizeSpent(profile.spent) + price;
+    profile.fynxPlusSeason = Number(seasonNumber);
+    const cached = membersCache.find((m) => m.id === currentUser.uid);
+    if (cached) cached.fynxPlusSeason = profile.fynxPlusSeason;
+    renderLeaderboard();
+    renderMembers();
+    toast("FYNX+ is active for this season.");
+    renderClubs();
+  } catch (err) {
+    console.error(err);
+    const m = String((err && err.message) || "");
+    if (m === "already") toast("FYNX+ is already active this season.");
+    else if (m === "coins") toast("Not enough coins for FYNX+.");
+    else toast("Could not activate FYNX+. Please try again later.");
+    btn.disabled = false;
+  }
+}
+
+function renderPlusActive(root, clubId) {
+  const leagues = clubLeagues[clubId] || [];
+  const apps = clubApplicants[clubId] || {};
+  const myResults = (clubResults[clubId] || []).filter((r) => r.driverId === currentUser.uid);
+
+  // Race sheet: leagues where the Owner or an Admin seated this member.
+  const sheet = el("section", "panel club-panel");
+  const head = el("div", "club-panel-head");
+  head.appendChild(el("h3", "club-panel-title", "Race sheet"));
+  head.appendChild(fyPlusTag());
+  sheet.appendChild(head);
+  sheet.appendChild(el("p", "club-panel-sub", "Where and when you drive. The Owner or an Admin seats the drivers."));
+  const seats = [];
+  for (const l of leagues) {
+    const list = apps[l.id] || [];
+    const me = list.find((a) => a.uid === currentUser.uid);
+    if (me && me.seated) seats.push({ league: l, me: me, mates: list.filter((a) => a.seated && a.uid !== currentUser.uid) });
+  }
+  if (!seats.length) {
+    sheet.appendChild(el("p", "empty", "No race seat yet. Press I'm interested on a league below. The Owner or an Admin picks the drivers."));
+  } else {
+    for (const s of seats) {
+      const row = el("article", "race-sheet-row");
+      const top = el("div", "race-sheet-top");
+      top.appendChild(el("strong", "race-sheet-league", s.league.name || "League"));
+      const when = tsMillis(s.league.nextRaceAt);
+      if (when) top.appendChild(el("span", "race-sheet-time", formatFullDate(when)));
+      row.appendChild(top);
+      const mates = s.mates.map((m) => m.displayName || "Driver");
+      const drivers = [profile.displayName || "You"].concat(mates).join(", ");
+      const meta = el("div", "race-sheet-meta");
+      meta.appendChild(el("span", "", "Car: " + (s.league.car || s.me.car || "not set")));
+      meta.appendChild(el("span", "", "Drivers: " + drivers));
+      row.appendChild(meta);
+      if (when) {
+        const ics = el("button", "btn btn-ghost btn-sm", "Add to calendar");
+        ics.type = "button";
+        ics.addEventListener("click", () => downloadIcs(
+          (clubName(clubId) ? clubName(clubId) + " — " : "") + (s.league.name || "Race"),
+          when,
+          "Car: " + (s.league.car || s.me.car || "not set") + ". Drivers: " + drivers + "."
+        ));
+        row.appendChild(ics);
+      }
+      sheet.appendChild(row);
+    }
+  }
+  root.appendChild(sheet);
+
+  // Driver record: results the Owner or an Admin added for this member.
+  const rec = el("section", "panel club-panel");
+  const rhead = el("div", "club-panel-head");
+  rhead.appendChild(el("h3", "club-panel-title", "Driver record"));
+  rhead.appendChild(fyPlusTag());
+  rec.appendChild(rhead);
+  rec.appendChild(el("p", "club-panel-sub", "Your results, added by the Owner or an Admin after each league race."));
+  let podiums = 0;
+  let best = 0;
+  let coins = 0;
+  for (const r of myResults) {
+    const p = Number(r.place) || 0;
+    if (p >= 1 && p <= 3) podiums++;
+    if (p > 0 && (best === 0 || p < best)) best = p;
+    coins += Math.max(0, Number(r.coins) || 0);
+  }
+  const stats = el("div", "club-stats");
+  const statItems = [
+    ["Races", String(myResults.length)],
+    ["Podiums", String(podiums)],
+    ["Best finish", best ? ordinal(best) : "—"],
+    ["Coins earned", formatWorth(coins)]
+  ];
+  for (const item of statItems) {
+    const st = el("div", "club-stat");
+    st.appendChild(el("span", "club-stat-label", item[0]));
+    st.appendChild(el("strong", "club-stat-value", item[1]));
+    stats.appendChild(st);
+  }
+  rec.appendChild(stats);
+  if (myResults.length) {
+    const recent = el("div", "club-result-list");
+    for (const r of myResults.slice(0, 6)) {
+      const row = el("div", "club-result-row");
+      row.appendChild(el("span", "club-result-league", r.leagueName || "League"));
+      row.appendChild(el("span", "club-result-place", ordinal(Number(r.place) || 0)));
+      row.appendChild(el("span", "club-result-coins", "+" + formatWorth(Number(r.coins) || 0) + " coins"));
+      const d = tsMillis(r.racedAt);
+      if (d) row.appendChild(el("span", "club-result-date", formatShortDate(d)));
+      recent.appendChild(row);
+    }
+    rec.appendChild(recent);
+  }
+  root.appendChild(rec);
+}
+
+function renderClubLeagues(root, clubId) {
+  const panel = el("section", "panel club-panel");
+  panel.appendChild(el("h3", "club-panel-title", "Leagues"));
+  panel.appendChild(el("p", "club-panel-sub", "Leagues the club enters. Press I'm interested to tell the Owner you want to drive. Press I'm free to say you can drive in the next race."));
+  const leagues = clubLeagues[clubId] || [];
+  if (!leagues.length) {
+    panel.appendChild(el("p", "empty", "No leagues yet. The Owner or an Admin adds leagues here."));
+  }
+  const apps = clubApplicants[clubId] || {};
+  for (const l of leagues) {
+    const list = apps[l.id] || [];
+    const mineApp = list.find((a) => a.uid === currentUser.uid);
+    const card = el("article", "club-league");
+    const top = el("div", "club-league-top");
+    top.appendChild(el("strong", "club-league-name", l.name || "League"));
+    if (l.car) top.appendChild(el("span", "badge badge-event", l.car));
+    const when = tsMillis(l.nextRaceAt);
+    if (when) top.appendChild(el("span", "club-league-time", formatFullDate(when)));
+    card.appendChild(top);
+    if (l.info) card.appendChild(el("p", "club-league-info", l.info));
+
+    const seated = list.filter((a) => a.seated).map((a) => a.displayName || "Driver");
+    const interested = list.filter((a) => !a.seated).map((a) => a.displayName || "Driver");
+    if (seated.length || interested.length) {
+      const who = el("div", "club-league-people");
+      if (seated.length) who.appendChild(el("span", "club-people-line", "Seated: " + seated.join(", ")));
+      if (interested.length) who.appendChild(el("span", "club-people-line", "Interested: " + interested.join(", ")));
+      card.appendChild(who);
+    }
+
+    const actions = el("div", "club-actions");
+    if (mineApp) {
+      if (mineApp.seated) actions.appendChild(el("span", "badge fyplus-badge-sm", "Seated"));
+      actions.appendChild(el("span", "badge " + (mineApp.ready ? "badge-role-team" : "badge-closed"), mineApp.ready ? "I'm free" : "Interested"));
+      const freeBtn = el("button", "btn btn-ghost btn-sm", mineApp.ready ? "Not free" : "I'm free");
+      freeBtn.type = "button";
+      freeBtn.addEventListener("click", async () => {
+        freeBtn.disabled = true;
+        try {
+          await updateDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", currentUser.uid), { ready: !mineApp.ready });
+          await loadClubData(clubId);
+          renderClubs();
+        } catch (err) {
+          console.error(err);
+          freeBtn.disabled = false;
+          toast("Could not save your answer. Try again.");
+        }
+      });
+      actions.appendChild(freeBtn);
+      const out = el("button", "btn btn-danger btn-sm", "Withdraw");
+      out.type = "button";
+      out.addEventListener("click", async () => {
+        if (!window.confirm("Withdraw from \"" + (l.name || "this league") + "\"?")) return;
+        out.disabled = true;
+        try {
+          await deleteDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", currentUser.uid));
+          toast("You withdrew from the league.");
+          await loadClubData(clubId);
+          renderClubs();
+        } catch (err) {
+          console.error(err);
+          out.disabled = false;
+          toast("Could not withdraw. Try again.");
+        }
+      });
+      actions.appendChild(out);
+    } else if (clubUi.leagueApplyId === l.id) {
+      const form = el("form", "club-form club-inline");
+      form.noValidate = true;
+      const row = el("div", "club-form-row");
+      const carField = el("div", "field");
+      carField.appendChild(el("label", "", "Car / number (optional)"));
+      const car = document.createElement("input");
+      car.type = "text"; car.maxLength = 40; car.placeholder = "For example: RX-7, #07";
+      carField.appendChild(car);
+      row.appendChild(carField);
+      const noteField = el("div", "field");
+      noteField.appendChild(el("label", "", "Short note (optional)"));
+      const note = document.createElement("input");
+      note.type = "text"; note.maxLength = 120; note.placeholder = "For the Owner";
+      noteField.appendChild(note);
+      row.appendChild(noteField);
+      form.appendChild(row);
+      const msg = el("p", "form-msg");
+      msg.setAttribute("role", "alert");
+      form.appendChild(msg);
+      const btns = el("div", "club-actions");
+      const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => { clubUi.leagueApplyId = null; renderClubs(); });
+      const send = el("button", "btn btn-primary btn-sm", "Send interest");
+      send.type = "submit";
+      btns.appendChild(cancel);
+      btns.appendChild(send);
+      form.appendChild(btns);
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        send.disabled = true;
+        try {
+          await setDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", currentUser.uid), {
+            uid: currentUser.uid,
+            displayName: profile.displayName || "Member",
+            car: car.value.trim(),
+            note: note.value.trim(),
+            ready: false,
+            seated: false,
+            createdAt: serverTimestamp()
+          });
+          clubUi.leagueApplyId = null;
+          toast("You are interested. The Owner or an Admin picks the drivers.");
+          await loadClubData(clubId);
+          renderClubs();
+        } catch (err) {
+          console.error(err);
+          showMsg(msg, "Could not send it. Try again.", "error");
+          send.disabled = false;
+        }
+      });
+      card.appendChild(form);
+    } else {
+      const btn = el("button", "btn btn-primary btn-sm", "I'm interested");
+      btn.type = "button";
+      btn.addEventListener("click", () => { clubUi.leagueApplyId = l.id; renderClubs(); });
+      actions.appendChild(btn);
+    }
+    card.appendChild(actions);
+    panel.appendChild(card);
+  }
+  root.appendChild(panel);
+}
+
+function renderClubManagePanels(root, clubId) {
+  const members = clubMembers[clubId] || [];
+  const apps = clubApplications[clubId] || [];
+  const leagues = clubLeagues[clubId] || [];
+  const results = clubResults[clubId] || [];
+
+  // Join applications: approve adds the member, reject removes the request.
+  const appPanel = el("section", "panel club-panel");
+  const ahead = el("div", "club-panel-head");
+  ahead.appendChild(el("h3", "club-panel-title", "Join applications"));
+  ahead.appendChild(el("span", "count-badge", String(apps.length)));
+  appPanel.appendChild(ahead);
+  appPanel.appendChild(el("p", "club-panel-sub", "Members with the Team role who ask to join. Approve adds the member. Reject removes the request."));
+  if (!apps.length) appPanel.appendChild(el("p", "empty", "No open applications."));
+  for (const a of apps) {
+    const row = el("div", "club-applicant");
+    const who = el("div", "club-applicant-who");
+    const mem = membersCache.find((u) => u.id === a.id);
+    const av = el("div", "avatar");
+    renderAvatar(av, (mem && mem.avatar) || "", a.displayName || "Member");
+    who.appendChild(av);
+    const txt = el("div", "club-applicant-text");
+    txt.appendChild(el("strong", "", a.displayName || "Member"));
+    const when = tsMillis(a.createdAt);
+    txt.appendChild(el("span", "club-applicant-sub", (mem ? roleInfo(mem.role).badge + " · " : "") + "Applied " + (when ? formatShortDate(when) : "recently")));
+    if (a.note) txt.appendChild(el("p", "club-applicant-note", a.note));
+    who.appendChild(txt);
+    row.appendChild(who);
+    const btns = el("div", "club-actions");
+    const ok = el("button", "btn btn-primary btn-sm", "Approve");
+    ok.type = "button";
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, "clubs", clubId, "members", a.id), {
+          uid: a.id,
+          displayName: a.displayName || "Member",
+          joinedAt: serverTimestamp()
+        });
+        batch.delete(doc(db, "clubs", clubId, "applications", a.id));
+        await batch.commit();
+        toast((a.displayName || "Member") + " is now a club member.");
+        await loadClubs();
+      } catch (err) {
+        console.error(err);
+        ok.disabled = false;
+        toast("Could not approve the application. Try again.");
+      }
+    });
+    const no = el("button", "btn btn-danger btn-sm", "Reject");
+    no.type = "button";
+    no.addEventListener("click", async () => {
+      if (!window.confirm("Reject the application from " + (a.displayName || "this member") + "?")) return;
+      no.disabled = true;
+      try {
+        await deleteDoc(doc(db, "clubs", clubId, "applications", a.id));
+        toast("Application rejected.");
+        await loadClubData(clubId);
+        renderClubs();
+      } catch (err) {
+        console.error(err);
+        no.disabled = false;
+        toast("Could not reject the application. Try again.");
+      }
+    });
+    btns.appendChild(ok);
+    btns.appendChild(no);
+    row.appendChild(btns);
+    appPanel.appendChild(row);
+  }
+  root.appendChild(appPanel);
+
+  // Club members.
+  const memPanel = el("section", "panel club-panel");
+  const mhead = el("div", "club-panel-head");
+  mhead.appendChild(el("h3", "club-panel-title", "Club members"));
+  mhead.appendChild(el("span", "count-badge", String(members.length)));
+  memPanel.appendChild(mhead);
+  if (!members.length) memPanel.appendChild(el("p", "empty", "No members yet. Approve an application to add one."));
+  const memList = el("div", "club-member-list");
+  for (const m of members) {
+    const chip = el("div", "club-member-chip");
+    const u = membersCache.find((x) => x.id === m.id);
+    const av = el("div", "avatar");
+    renderAvatar(av, (u && u.avatar) || "", m.displayName || "Member");
+    chip.appendChild(av);
+    chip.appendChild(el("span", "club-member-name", m.displayName || "Member"));
+    if (isFynxPlus(u)) chip.appendChild(fyPlusTag());
+    const rm = el("button", "chat-link danger", "Remove");
+    rm.type = "button";
+    rm.addEventListener("click", async () => {
+      if (!window.confirm("Remove " + (m.displayName || "this member") + " from the club?")) return;
+      rm.disabled = true;
+      try {
+        await deleteDoc(doc(db, "clubs", clubId, "members", m.id));
+        toast("Member removed from the club.");
+        await loadClubData(clubId);
+        renderClubs();
+      } catch (err) {
+        console.error(err);
+        rm.disabled = false;
+        toast("Could not remove the member. Try again.");
+      }
+    });
+    chip.appendChild(rm);
+    memList.appendChild(chip);
+  }
+  memPanel.appendChild(memList);
+  root.appendChild(memPanel);
+
+  // Leagues and drivers.
+  const leaguePanel = el("section", "panel club-panel");
+  const lhead = el("div", "club-panel-head");
+  lhead.appendChild(el("h3", "club-panel-title", "Leagues"));
+  const addL = el("button", "btn btn-ghost btn-sm", clubUi.newLeague ? "Close form" : "Add league");
+  addL.type = "button";
+  addL.addEventListener("click", () => { clubUi.newLeague = !clubUi.newLeague; renderClubs(); });
+  lhead.appendChild(addL);
+  leaguePanel.appendChild(lhead);
+  leaguePanel.appendChild(el("p", "club-panel-sub", "Leagues the club enters. Club members press I'm interested. Seat the drivers you choose. Seated drivers see it in the race sheet."));
+  if (clubUi.newLeague) leaguePanel.appendChild(buildLeagueForm(clubId));
+  if (!leagues.length) leaguePanel.appendChild(el("p", "empty", "No leagues yet."));
+  const appLists = clubApplicants[clubId] || {};
+  for (const l of leagues) {
+    const card = el("article", "club-league");
+    const top = el("div", "club-league-top");
+    top.appendChild(el("strong", "club-league-name", l.name || "League"));
+    if (l.car) top.appendChild(el("span", "badge badge-event", l.car));
+    const when = tsMillis(l.nextRaceAt);
+    if (when) top.appendChild(el("span", "club-league-time", formatFullDate(when)));
+    const del = el("button", "chat-link danger", "Delete league");
+    del.type = "button";
+    del.addEventListener("click", async () => {
+      if (!window.confirm("Delete the league \"" + (l.name || "League") + "\"? Applicants for it go too.")) return;
+      del.disabled = true;
+      try {
+        const aSnap = await getDocs(collection(db, "clubs", clubId, "leagues", l.id, "applicants"));
+        for (const a of aSnap.docs) await deleteDoc(a.ref);
+        await deleteDoc(doc(db, "clubs", clubId, "leagues", l.id));
+        toast("League deleted.");
+        await loadClubData(clubId);
+        renderClubs();
+      } catch (err) {
+        console.error(err);
+        del.disabled = false;
+        toast("Could not delete the league. Try again.");
+      }
+    });
+    top.appendChild(del);
+    card.appendChild(top);
+    if (l.info) card.appendChild(el("p", "club-league-info", l.info));
+    const list = (appLists[l.id] || []).slice().sort((a, b) => (Number(b.ready) - Number(a.ready)) || String(a.displayName || "").localeCompare(String(b.displayName || "")));
+    if (!list.length) card.appendChild(el("p", "empty", "No one applied yet."));
+    for (const a of list) {
+      const u = membersCache.find((x) => x.id === a.uid);
+      const plus = isFynxPlus(u);
+      const row = el("div", "club-applicant" + (a.ready && plus ? " ready-gold" : ""));
+      const who = el("div", "club-applicant-who");
+      const av = el("div", "avatar");
+      renderAvatar(av, (u && u.avatar) || "", a.displayName || "Driver");
+      who.appendChild(av);
+      const txt = el("div", "club-applicant-text");
+      const nameLine = el("div", "club-name-line");
+      nameLine.appendChild(el("strong", "", a.displayName || "Driver"));
+      if (plus) nameLine.appendChild(fyPlusTag());
+      if (a.ready) nameLine.appendChild(el("span", "badge badge-role-team", "Free"));
+      if (a.seated) nameLine.appendChild(el("span", "badge fyplus-badge-sm", "Seated"));
+      txt.appendChild(nameLine);
+      const bits = [];
+      if (a.car) bits.push("Car: " + a.car);
+      if (a.note) bits.push(a.note);
+      if (bits.length) txt.appendChild(el("p", "club-applicant-note", bits.join(" · ")));
+      who.appendChild(txt);
+      row.appendChild(who);
+      const btns = el("div", "club-actions");
+      const seat = el("button", "btn btn-sm " + (a.seated ? "btn-ghost" : "btn-primary"), a.seated ? "Unseat" : "Seat");
+      seat.type = "button";
+      seat.addEventListener("click", async () => {
+        seat.disabled = true;
+        try {
+          await updateDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", a.id), { seated: !a.seated });
+          toast(a.seated ? "Driver unseated." : "Driver seated.");
+          await loadClubData(clubId);
+          renderClubs();
+        } catch (err) {
+          console.error(err);
+          seat.disabled = false;
+          toast("Could not update the seat. Try again.");
+        }
+      });
+      btns.appendChild(seat);
+      const rm = el("button", "btn btn-danger btn-sm", "Remove");
+      rm.type = "button";
+      rm.addEventListener("click", async () => {
+        if (!window.confirm("Remove " + (a.displayName || "this driver") + " from this league?")) return;
+        rm.disabled = true;
+        try {
+          await deleteDoc(doc(db, "clubs", clubId, "leagues", l.id, "applicants", a.id));
+          await loadClubData(clubId);
+          renderClubs();
+        } catch (err) {
+          console.error(err);
+          rm.disabled = false;
+          toast("Could not remove the driver. Try again.");
+        }
+      });
+      btns.appendChild(rm);
+      row.appendChild(btns);
+      card.appendChild(row);
+    }
+    leaguePanel.appendChild(card);
+  }
+  root.appendChild(leaguePanel);
+
+  // Race results: fill the driver record.
+  const resPanel = el("section", "panel club-panel");
+  const rhead = el("div", "club-panel-head");
+  rhead.appendChild(el("h3", "club-panel-title", "Race results"));
+  const addR = el("button", "btn btn-ghost btn-sm", clubUi.newResult ? "Close form" : "Add result");
+  addR.type = "button";
+  addR.addEventListener("click", () => { clubUi.newResult = !clubUi.newResult; renderClubs(); });
+  rhead.appendChild(addR);
+  resPanel.appendChild(rhead);
+  resPanel.appendChild(el("p", "club-panel-sub", "Add the finish place and the coins for each driver after a race. These numbers fill the driver record."));
+  if (clubUi.newResult) resPanel.appendChild(buildResultForm(clubId));
+  if (!results.length) resPanel.appendChild(el("p", "empty", "No results yet."));
+  else {
+    const listBox = el("div", "club-result-list");
+    for (const r of results) {
+      const row = el("div", "club-result-row");
+      row.appendChild(el("span", "club-result-league", r.leagueName || "League"));
+      row.appendChild(el("span", "club-result-driver", r.driverName || "Driver"));
+      row.appendChild(el("span", "club-result-place", ordinal(Number(r.place) || 0)));
+      row.appendChild(el("span", "club-result-coins", "+" + formatWorth(Number(r.coins) || 0) + " coins"));
+      const del = el("button", "chat-link danger", "Delete");
+      del.type = "button";
+      del.addEventListener("click", async () => {
+        if (!window.confirm("Delete this result?")) return;
+        del.disabled = true;
+        try {
+          await deleteDoc(doc(db, "clubs", clubId, "results", r.id));
+          toast("Result deleted.");
+          await loadClubData(clubId);
+          renderClubs();
+        } catch (err) {
+          console.error(err);
+          del.disabled = false;
+          toast("Could not delete the result. Try again.");
+        }
+      });
+      row.appendChild(del);
+      listBox.appendChild(row);
+    }
+    resPanel.appendChild(listBox);
+  }
+  root.appendChild(resPanel);
+}
+
+function buildLeagueForm(clubId) {
+  const form = el("form", "club-form");
+  form.noValidate = true;
+  const field = el("div", "field");
+  field.appendChild(el("label", "", "League name"));
+  const name = document.createElement("input");
+  name.type = "text"; name.maxLength = 60; name.placeholder = "For example: Roblox Racing League"; name.required = true;
+  field.appendChild(name);
+  form.appendChild(field);
+  const row = el("div", "club-form-row");
+  const carField = el("div", "field");
+  carField.appendChild(el("label", "", "Car (optional)"));
+  const car = document.createElement("input");
+  car.type = "text"; car.maxLength = 40; car.placeholder = "For example: RX-7";
+  carField.appendChild(car);
+  row.appendChild(carField);
+  const dateField = el("div", "field");
+  dateField.appendChild(el("label", "", "Next race (optional)"));
+  const when = document.createElement("input");
+  when.type = "datetime-local";
+  dateField.appendChild(when);
+  row.appendChild(dateField);
+  form.appendChild(row);
+  const infoField = el("div", "field");
+  infoField.appendChild(el("label", "", "Info (optional)"));
+  const info = document.createElement("textarea");
+  info.maxLength = 300; info.placeholder = "Series, rounds, rules or links";
+  infoField.appendChild(info);
+  form.appendChild(infoField);
+  const msg = el("p", "form-msg");
+  msg.setAttribute("role", "alert");
+  form.appendChild(msg);
+  const btns = el("div", "club-actions");
+  const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => { clubUi.newLeague = false; renderClubs(); });
+  const save = el("button", "btn btn-primary btn-sm", "Add league");
+  save.type = "submit";
+  btns.appendChild(cancel);
+  btns.appendChild(save);
+  form.appendChild(btns);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const n = name.value.trim();
+    if (n.length < 2 || n.length > 60) return showMsg(msg, "The league name needs 2 to 60 characters.", "error");
+    const c = car.value.trim();
+    if (c.length > 40) return showMsg(msg, "The car name is too long.", "error");
+    const i = info.value.trim();
+    if (i.length > 300) return showMsg(msg, "The info is too long.", "error");
+    const date = when.value ? new Date(when.value) : null;
+    if (date && isNaN(date.getTime())) return showMsg(msg, "Choose a valid date and time.", "error");
+    save.disabled = true;
+    try {
+      const docData = {
+        name: n,
+        car: c,
+        info: i,
+        createdAt: serverTimestamp(),
+        createdBy: currentUser.uid
+      };
+      if (date) docData.nextRaceAt = date;
+      await addDoc(collection(db, "clubs", clubId, "leagues"), docData);
+      clubUi.newLeague = false;
+      toast("League added.");
+      await loadClubData(clubId);
+      renderClubs();
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not add the league. Try again.", "error");
+      save.disabled = false;
+    }
+  });
+  return form;
+}
+
+function buildResultForm(clubId) {
+  const leagues = clubLeagues[clubId] || [];
+  const members = clubMembers[clubId] || [];
+  if (!leagues.length) return el("p", "empty", "Add a league first, then add results for it.");
+  if (!members.length) return el("p", "empty", "Add club members first, then add results for them.");
+  const form = el("form", "club-form");
+  form.noValidate = true;
+  const row = el("div", "club-form-row");
+  const leagueField = el("div", "field");
+  leagueField.appendChild(el("label", "", "League"));
+  const leagueSel = document.createElement("select");
+  for (const l of leagues) {
+    const o = document.createElement("option");
+    o.value = l.id;
+    o.textContent = l.name || "League";
+    leagueSel.appendChild(o);
+  }
+  leagueField.appendChild(leagueSel);
+  row.appendChild(leagueField);
+  const driverField = el("div", "field");
+  driverField.appendChild(el("label", "", "Driver"));
+  const driverSel = document.createElement("select");
+  const sorted = members.slice().sort((a, b) => String(a.displayName || "").localeCompare(String(b.displayName || "")));
+  for (const m of sorted) {
+    const o = document.createElement("option");
+    o.value = m.id;
+    o.textContent = m.displayName || "Driver";
+    driverSel.appendChild(o);
+  }
+  driverField.appendChild(driverSel);
+  row.appendChild(driverField);
+  form.appendChild(row);
+  const row2 = el("div", "club-form-row");
+  const placeField = el("div", "field");
+  placeField.appendChild(el("label", "", "Finish place"));
+  const place = document.createElement("input");
+  place.type = "number"; place.min = "1"; place.max = "999"; place.value = "1";
+  placeField.appendChild(place);
+  row2.appendChild(placeField);
+  const coinsField = el("div", "field");
+  coinsField.appendChild(el("label", "", "Coins (optional)"));
+  const coins = document.createElement("input");
+  coins.type = "number"; coins.min = "0"; coins.max = "1000000"; coins.value = "0";
+  coinsField.appendChild(coins);
+  row2.appendChild(coinsField);
+  form.appendChild(row2);
+  const msg = el("p", "form-msg");
+  msg.setAttribute("role", "alert");
+  form.appendChild(msg);
+  const btns = el("div", "club-actions");
+  const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => { clubUi.newResult = false; renderClubs(); });
+  const save = el("button", "btn btn-primary btn-sm", "Save result");
+  save.type = "submit";
+  btns.appendChild(cancel);
+  btns.appendChild(save);
+  form.appendChild(btns);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const league = leagues.find((l) => l.id === leagueSel.value);
+    const driver = members.find((m) => m.id === driverSel.value);
+    const p = parseInt(place.value, 10);
+    const c = parseInt(coins.value, 10);
+    if (!league || !driver) return showMsg(msg, "Pick a league and a driver.", "error");
+    if (!Number.isInteger(p) || p < 1 || p > 999) return showMsg(msg, "The place must be 1 to 999.", "error");
+    if (!Number.isInteger(c) || c < 0 || c > 1000000) return showMsg(msg, "Coins must be 0 to 1,000,000.", "error");
+    save.disabled = true;
+    try {
+      await addDoc(collection(db, "clubs", clubId, "results"), {
+        leagueId: league.id,
+        leagueName: league.name || "League",
+        driverId: driver.id,
+        driverName: driver.displayName || "Driver",
+        place: p,
+        coins: c,
+        racedAt: serverTimestamp(),
+        createdBy: currentUser.uid
+      });
+      clubUi.newResult = false;
+      toast("Result saved.");
+      await loadClubData(clubId);
+      renderClubs();
+    } catch (err) {
+      console.error(err);
+      showMsg(msg, "Could not save the result. Try again.", "error");
+      save.disabled = false;
+    }
+  });
+  return form;
+}
