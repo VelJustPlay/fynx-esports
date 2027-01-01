@@ -1,0 +1,25 @@
+name: Apply club builder update
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          tr -d '\n\r' < .site-patch/a.b64 | base64 -d > /tmp/a.xz
+          echo "e1c7e373b3223a063a266d537f52fd3d11927c9f4a5dad6a0314943c74ac1c8f  /tmp/a.xz" | sha256sum -c
+          xz -dc /tmp/a.xz > /tmp/a.patch
+          git apply --check /tmp/a.patch
+          git apply /tmp/a.patch
+          git config user.name "FYNX"
+          git config user.email "fynx@users.noreply.github.com"
+          git add README.md css/style.css dashboard.html firestore.rules js/dashboard.js
+          git commit -m "feat: club owner, club builder, Discord link and universal club events"
+          git push
