@@ -7,6 +7,11 @@
   window.__fynxNewYear = true;
 
   var TRIGGER = "fireworks" + "2027";
+  // The surprise ends at 12:00 (noon) UTC+1 on 2 January 2027. After that, it is gone.
+  var END_AT = Date.UTC(2027, 0, 2, 11, 0, 0);
+  function isOver() {
+    return Date.now() >= END_AT;
+  }
   var active = false;
   var reduce = false;
   try {
@@ -83,7 +88,7 @@
   }
   (function initTrigger() {
     document.addEventListener("keydown", function (e) {
-      if (active || e.isComposing) return;
+      if (active || isOver() || e.isComposing) return;
       var t = e.target;
       if (t) {
         var tag = (t.tagName || "").toUpperCase();
@@ -107,6 +112,8 @@
   // Footer hint. The small note tells the secret and opens a one-line form, so phones can find it too.
   (function initHint() {
     function addHint() {
+      // After the end time, the surprise is gone: no hint, no trigger, no show.
+      if (isOver()) return;
       // Only member pages show the surprise. Login and public pages stay clean.
       if (!document.getElementById("dashMain") && !document.getElementById("chatMain")) return;
       var footer = document.querySelector(".site-footer .footer-inner");
@@ -156,7 +163,7 @@
   })();
 
   function launch() {
-    if (active) return;
+    if (active || isOver()) return;
     active = true;
     addStyles();
 
