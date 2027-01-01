@@ -470,7 +470,7 @@ function applyRole() {
   const membersHint = $("membersHint");
   if (membersHint) {
     membersHint.textContent = canManageRoles
-      ? "Pick a role. It saves at once. Click a member to see the profile."
+      ? "Pick a role. Click a member to see the profile."
       : "Click a member to see the profile.";
   }
 

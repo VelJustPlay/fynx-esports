@@ -1871,6 +1871,187 @@ button.event-person:hover { border-color: rgba(168, 149, 255, 0.45); background:
   .footer-inner { flex-direction: column; align-items: flex-start; gap: 10px; }
 }
 
+/* ---------- Detail pass: quieter labels, fewer helper lines, matched corners ---------- */
+:root { --radius: 20px; }
+
+.eyebrow {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #9693b0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.side-group-title,
+.legal-toc-title,
+.form-section-title,
+.chat-side-head,
+.broadcast-title {
+  letter-spacing: 0.01em;
+  font-weight: 600;
+  text-transform: none;
+}
+.side-group-title { margin-bottom: 3px; padding: 0 10px; color: rgba(186, 181, 218, 0.52); font-size: 0.7rem; }
+.legal-toc-title { padding: 0 9px; color: rgba(186, 181, 218, 0.6); font-size: 0.74rem; }
+.form-section-title { font-size: 0.78rem; }
+.chat-side-head { margin: 15px 9px 7px; font-size: 0.72rem; }
+.broadcast-title { color: #aaa3d8; font-size: 0.76rem; }
+
+.legal-updated {
+  display: block;
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #8f8caa;
+  font-size: 0.8rem;
+}
+
+/* Quick links: plain rows, no helper copy */
+.quick-grid { gap: 8px; }
+.quick-tile { min-height: 58px; padding: 11px 12px; gap: 11px; border-radius: 14px; }
+.quick-tile-icon { width: 36px; height: 36px; border-radius: 10px; }
+.quick-tile strong { font-size: 0.88rem; }
+.quick-tile .hint { display: none; }
+
+/* Roles: one quiet tag with a colour dot, not rainbow pills */
+.badge[class*="badge-role-"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: none;
+  color: #d3d0e4;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+  text-transform: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.badge[class*="badge-role-"]::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--role-dot, #8f8caa);
+}
+.badge-role-owner { --role-dot: #e8b84a; }
+.badge-role-admin { --role-dot: #e57d7d; }
+.badge-role-moderator { --role-dot: #6fa9e8; }
+.badge-role-vip-plus { --role-dot: #da7fb5; }
+.badge-role-vip { --role-dot: #a48be6; }
+.badge-role-team { --role-dot: #52c9a0; }
+.badge-role-member { --role-dot: #8f8caa; }
+.lb-info .badge,
+.announce-role-wrap .badge,
+.dm-text .badge,
+.msg-meta .badge { padding: 1px 7px 1px 6px; font-size: 0.64rem; }
+
+/* Pass card: neutral body, role shown by one dot and the left edge */
+.pass[class*="role-"] { border-color: rgba(255, 255, 255, 0.16); }
+.pass.role-owner { --role-dot: #e8b84a; border-left: 3px solid #e8b84a; }
+.pass.role-admin { --role-dot: #e57d7d; border-left: 3px solid #e57d7d; }
+.pass.role-moderator { --role-dot: #6fa9e8; border-left: 3px solid #6fa9e8; }
+.pass.role-vip-plus { --role-dot: #da7fb5; border-left: 3px solid #da7fb5; }
+.pass.role-vip { --role-dot: #a48be6; border-left: 3px solid #a48be6; }
+.pass.role-team { --role-dot: #52c9a0; border-left: 3px solid #52c9a0; }
+.pass.role-member { --role-dot: #9d96bd; border-left: 3px solid #9d96bd; }
+.pass[class*="role-"] .pass-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c8c5df;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pass[class*="role-"] .pass-label::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--role-dot, #8f8caa);
+}
+.pass[class*="role-"] .pass-hex { color: #f7f5ff; }
+.pass[class*="role-"] .pass-chip {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.045);
+  color: #d9d6e8;
+}
+
+/* One corner scale: 20 for large panels, 18 for floating cards, 14 for inner cards, 12 for controls */
+.site-header .nav { border-radius: 18px; }
+.auth-card,
+.dash-side,
+.chat-app,
+.legal-toc,
+.modal:not(.announce-modal),
+.pass,
+.panel,
+.season-card,
+.legal-card,
+.event-form { border-radius: 20px; }
+.broadcast,
+.event-card,
+.chat-side,
+.side-user { border-radius: 18px; }
+.side-user { border-radius: 14px; }
+.quick-tile,
+.ticket-item,
+.reply,
+.streak-stat,
+.member-row { border-radius: 14px; }
+.tabs,
+.lb-tabs,
+.legal-tabs { padding: 4px; border-radius: 12px; }
+.tab,
+.lb-tab,
+.legal-tabs a { border-radius: 8px; }
+.btn { border-radius: 12px; }
+.btn-sm { border-radius: 10px; }
+.field input,
+.field select,
+.field textarea,
+.member-search input,
+.ticket-search,
+.dm-search { border-radius: 12px; }
+.role-btn { border-radius: 10px; }
+.role-menu { padding: 7px; border-radius: 14px; }
+.role-opt { border-radius: 8px; }
+.side-link { border-radius: 10px; }
+.chat-room { border-radius: 12px; }
+.dm-item { border-radius: 10px; }
+.chat-room-icon { border-radius: 10px; }
+.broadcast-icon,
+.pass-copy { border-radius: 8px; }
+.legal-toc nav a { border-radius: 8px; }
+.mobile-dock { border-radius: 22px; }
+.dock-item { border-radius: 16px; }
+
+@media (max-width: 600px) {
+  .auth-card,
+  .modal:not(.announce-modal),
+  .legal-card { border-radius: 18px; }
+  .mobile-dock { border-radius: 20px; }
+  .quick-tile { min-height: 56px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn:hover:not(:disabled),
   .quick-tile:hover,
