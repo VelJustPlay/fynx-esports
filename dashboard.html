@@ -106,19 +106,22 @@
 
         <!-- Content: news and one section at a time. The id "dashGrid" is kept for the account script. -->
         <div class="dash-content" id="dashGrid">
-          <!-- Broadcast: latest news for all members. Owner and Admin write it. -->
+          <!-- Announcement: latest news for all members. Owner and Admin write it. -->
           <div class="broadcast" id="broadcastCard">
             <div class="broadcast-head">
               <span class="broadcast-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-7-7 18-2.5-7.5L3 11z"/></svg>
               </span>
-              <span class="broadcast-title">Broadcast</span>
+              <span class="broadcast-title">Announcement</span>
               <span class="broadcast-time" id="broadcastTime"></span>
             </div>
-            <p class="broadcast-body none" id="broadcastBody">Loading news...</p>
-            <p class="broadcast-by hidden" id="broadcastBy"></p>
+            <p class="broadcast-body none" id="broadcastBody">Loading announcement...</p>
+            <div class="broadcast-meta hidden" id="broadcastMeta">
+              <p class="broadcast-by" id="broadcastBy"></p>
+              <button class="btn btn-ghost btn-sm broadcast-open-btn" id="broadcastOpenBtn" type="button">Read</button>
+            </div>
             <form class="broadcast-form hidden" id="broadcastForm" novalidate>
-              <input id="broadcastInput" type="text" maxlength="300" placeholder="Write news for all members..." autocomplete="off" aria-label="Broadcast message">
+              <input id="broadcastInput" type="text" maxlength="300" placeholder="Write a short, motivating announcement..." autocomplete="off" aria-label="Announcement message">
               <button class="btn btn-primary btn-sm" id="broadcastSendBtn" type="submit">Send</button>
             </form>
             <div class="broadcast-foot hidden" id="broadcastFoot">
@@ -501,6 +504,39 @@
       </div>
     </div>
   </main>
+
+  <!-- Announcement popup: one big styled card for each new announcement -->
+  <div class="modal-backdrop hidden" id="announceModal" role="dialog" aria-modal="true" aria-labelledby="announceTitle" aria-describedby="announceBody">
+    <div class="modal announce-modal">
+      <div class="announce-tex" aria-hidden="true"></div>
+      <button class="modal-close announce-close" id="announceCloseBtn" type="button" aria-label="Close announcement">×</button>
+      <div class="announce-inner">
+        <div class="announce-top">
+          <span class="announce-badge">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-7-7 18-2.5-7.5L3 11z"/></svg>
+            Team announcement
+          </span>
+          <span class="announce-time" id="announceTime"></span>
+        </div>
+        <p class="announce-kicker" id="announceKicker"></p>
+        <h2 class="announce-title" id="announceTitle">Team announcement</h2>
+        <div class="announce-rule" aria-hidden="true"><span></span></div>
+        <p class="announce-body" id="announceBody"></p>
+        <div class="announce-foot">
+          <div class="announce-by">
+            <span class="announce-avatar" id="announceAvatar" aria-hidden="true">F</span>
+            <span class="announce-name-wrap">
+              <strong id="announceAuthor">FYNX Staff</strong>
+              <span class="announce-role-wrap"><span class="badge" id="announceRole">Staff</span></span>
+            </span>
+          </div>
+          <img src="assets/logo.png" alt="" class="announce-logo" onerror="this.remove()">
+        </div>
+        <p class="announce-cheer">One team. One goal. Let's go, FYNX!</p>
+        <button class="btn btn-primary announce-go" id="announceGoBtn" type="button">Let's go</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Member profile modal -->
   <div class="modal-backdrop hidden" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileModalName">

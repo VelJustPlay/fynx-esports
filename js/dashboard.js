@@ -44,6 +44,7 @@ let threadUnsub = null;
 let ticketsUnsub = null;
 let broadcastUnsub = null;
 let broadcastData = null;
+let ownBroadcastPending = false;
 let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, streak: 0, bestStreak: 0, lastStreakDay: "" };
 let eventsUnsub = null;
 let eventsData = [];
@@ -2396,29 +2397,128 @@ $("btnDeleteTicket").addEventListener("click", async () => {
 });
 
 /* ---------- Broadcast: latest news for all members ---------- */
-// One document holds the latest news. Every signed-in member reads it live.
-// Only the Owner and Admin write or delete it.
+// One document holds the latest announcement. Every signed-in member reads it live.
+// Only the Owner and Admin write or delete it. Each new announcement also opens a big popup once.
+function broadcastKey(data) {
+  return data && data.body
+    ? `${data.authorId || ""}|${data.body || ""}|${tsMillis(data.createdAt)}`
+    : "";
+}
+
+function hashText(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+// The same announcement shows the same motivational headline for every member.
+const ANNOUNCE_HEADS = [
+  { kicker: "Eyes on the prize", title: "Time to level up." },
+  { kicker: "One team, one goal", title: "Push past your limits." },
+  { kicker: "Every round counts", title: "Make this one count." },
+  { kicker: "Hard work wins", title: "Show up. Go again." },
+  { kicker: "The grind never stops", title: "Bring your best today." },
+  { kicker: "From the FYNX staff", title: "We rise together." }
+];
+
+function loadBroadcastSeen() {
+  if (!currentUser) return "";
+  try {
+    return window.localStorage.getItem("fynxSeenBroadcast:" + currentUser.uid) || "";
+  } catch (err) {
+    return "";
+  }
+}
+
+function saveBroadcastSeen(key) {
+  if (!currentUser || !key) return;
+  try {
+    window.localStorage.setItem("fynxSeenBroadcast:" + currentUser.uid, key);
+  } catch (err) {
+    // Browser storage can be off. The popup then shows on the next open.
+  }
+}
+
+let announceOpener = null;
+
+function paintAnnouncement() {
+  const data = broadcastData;
+  if (!data || !data.body) return;
+  const head = ANNOUNCE_HEADS[hashText(broadcastKey(data)) % ANNOUNCE_HEADS.length];
+  $("announceKicker").textContent = head.kicker;
+  $("announceTitle").textContent = head.title;
+  $("announceBody").textContent = data.body;
+  $("announceTime").textContent = formatDate(tsMillis(data.createdAt));
+  const name = data.authorName || "FYNX Staff";
+  $("announceAuthor").textContent = name;
+  $("announceAvatar").textContent = String(name).trim().charAt(0).toUpperCase() || "F";
+  const info = ROLE_INFO[data.authorRole] || { badge: "Staff", cls: "role-member" };
+  const roleEl = $("announceRole");
+  roleEl.textContent = info.badge;
+  roleEl.className = "badge badge-" + info.cls;
+}
+
+function openAnnouncement() {
+  if (!broadcastData || !broadcastData.body) return;
+  paintAnnouncement();
+  if ($("announceModal").classList.contains("hidden")) announceOpener = document.activeElement;
+  $("announceModal").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  setTimeout(() => {
+    const go = $("announceGoBtn");
+    if (go) go.focus({ preventScroll: true });
+  }, 50);
+}
+
+function closeAnnouncement() {
+  $("announceModal").classList.add("hidden");
+  if ($("deleteModal").classList.contains("hidden")) document.body.style.overflow = "";
+  if (announceOpener && announceOpener.focus && announceOpener !== document.body) {
+    announceOpener.focus({ preventScroll: true });
+  }
+  announceOpener = null;
+}
+
+$("broadcastOpenBtn").addEventListener("click", openAnnouncement);
+$("announceCloseBtn").addEventListener("click", closeAnnouncement);
+$("announceGoBtn").addEventListener("click", closeAnnouncement);
+$("announceModal").addEventListener("click", (e) => {
+  if (e.target === $("announceModal")) closeAnnouncement();
+});
+$("announceModal").addEventListener("keydown", (e) => trapFocus(e, $("announceModal").querySelector(".announce-modal")));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("announceModal").classList.contains("hidden")) closeAnnouncement();
+});
+
 function watchBroadcast() {
   if (broadcastUnsub || !currentUser) return;
   let ready = false;
   let lastKey = "";
   broadcastUnsub = onSnapshot(doc(db, "broadcasts", "latest"), (snap) => {
     broadcastData = snap.exists() ? snap.data() : null;
-    // A new broadcast from another member: notify in the desktop app.
-    const key = broadcastData
-      ? `${broadcastData.authorId || ""}|${broadcastData.body || ""}|${tsMillis(broadcastData.createdAt)}`
-      : "";
-    if (ready && key && key !== lastKey && broadcastData.authorId !== currentUser.uid) {
-      notifyDesktop("New broadcast", String(broadcastData.body || "").slice(0, 170));
+    const key = broadcastKey(broadcastData);
+    const changed = key !== lastKey;
+    // A new announcement from another member: notify in the desktop app.
+    if (ready && changed && key && broadcastData.authorId !== currentUser.uid) {
+      notifyDesktop("New announcement", String(broadcastData.body || "").slice(0, 170));
     }
-    if (key) lastKey = key;
+    if (changed) {
+      // The author sees the own new announcement as a preview.
+      const mine = ownBroadcastPending && !!key && broadcastData.authorId === currentUser.uid;
+      lastKey = key;
+      if (key && (broadcastData.authorId !== currentUser.uid || mine) && key !== loadBroadcastSeen()) {
+        saveBroadcastSeen(key);
+        openAnnouncement();
+      }
+      ownBroadcastPending = false;
+    }
     ready = true;
     renderBroadcast();
   }, (err) => {
     console.error(err);
     const bodyEl = $("broadcastBody");
     if (bodyEl) {
-      bodyEl.textContent = "Could not load the news.";
+      bodyEl.textContent = "Could not load the announcement.";
       bodyEl.classList.add("none");
     }
   });
@@ -2428,12 +2528,11 @@ function renderBroadcast() {
   const bodyEl = $("broadcastBody");
   if (!bodyEl) return;
   const has = !!(broadcastData && broadcastData.body);
-  bodyEl.textContent = has ? broadcastData.body : "No news yet.";
+  bodyEl.textContent = has ? broadcastData.body : "No announcement yet.";
   bodyEl.classList.toggle("none", !has);
   $("broadcastTime").textContent = has ? formatDate(tsMillis(broadcastData.createdAt)) : "";
-  const byEl = $("broadcastBy");
-  byEl.textContent = has ? "by " + (broadcastData.authorName || "Staff") : "";
-  byEl.classList.toggle("hidden", !has);
+  $("broadcastMeta").classList.toggle("hidden", !has);
+  $("broadcastBy").textContent = has ? "by " + (broadcastData.authorName || "Staff") : "";
   // Delete is for Owner and Admin only, and only when news exists.
   $("broadcastDeleteBtn").classList.toggle("hidden", !(has && canManageRoles));
 }
@@ -2445,10 +2544,11 @@ $("broadcastForm").addEventListener("submit", async (e) => {
   const body = input.value.trim();
   const msg = $("broadcastMsg");
   const btn = $("broadcastSendBtn");
-  if (!body) return showMsg(msg, "Write the news first.", "error");
+  if (!body) return showMsg(msg, "Write the announcement first.", "error");
 
   btn.disabled = true;
   showMsg(msg, "", "");
+  ownBroadcastPending = true;
   try {
     await setDoc(doc(db, "broadcasts", "latest"), {
       authorId: currentUser.uid,
@@ -2459,10 +2559,11 @@ $("broadcastForm").addEventListener("submit", async (e) => {
     });
     input.value = "";
     showMsg(msg, "", "");
-    toast("Broadcast sent to all members.");
+    toast("Announcement sent to all members.");
   } catch (err) {
+    ownBroadcastPending = false;
     console.error(err);
-    showMsg(msg, "Could not send the broadcast. Try again.", "error");
+    showMsg(msg, "Could not send the announcement. Try again.", "error");
   } finally {
     btn.disabled = false;
   }
@@ -2470,15 +2571,15 @@ $("broadcastForm").addEventListener("submit", async (e) => {
 
 $("broadcastDeleteBtn").addEventListener("click", async () => {
   if (!currentUser || !canManageRoles) return;
-  if (!window.confirm("Delete the broadcast news? This cannot be undone.")) return;
+  if (!window.confirm("Delete the announcement? This cannot be undone.")) return;
   const btn = $("broadcastDeleteBtn");
   btn.disabled = true;
   try {
     await deleteDoc(doc(db, "broadcasts", "latest"));
-    toast("Broadcast deleted.");
+    toast("Announcement deleted.");
   } catch (err) {
     console.error(err);
-    toast("Could not delete the broadcast. Please try again later.");
+    toast("Could not delete the announcement. Please try again later.");
   } finally {
     btn.disabled = false;
   }
