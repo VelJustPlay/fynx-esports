@@ -45,6 +45,7 @@ let ticketsUnsub = null;
 let broadcastUnsub = null;
 let broadcastData = null;
 let ownBroadcastPending = false;
+let broadcastImage = "";
 let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", twitch: "", youtube: "", x: "", worth: 0, streak: 0, bestStreak: 0, lastStreakDay: "" };
 let eventsUnsub = null;
 let eventsData = [];
@@ -2432,21 +2433,77 @@ function saveBroadcastSeen(key) {
 
 let announceOpener = null;
 
+// Announcement text is plain text with 2 simple marks:
+//   "# " at the start of a line makes the line big.
+//   "**text**" makes the text bold.
+function plainAnnouncement(text) {
+  return String(text || "")
+    .split("\n")
+    .map((line) => line.replace(/^#\s+/, "").replace(/\*\*(.+?)\*\*/g, "$1"))
+    .join("\n");
+}
+
+// Paint the announcement text into a node. The text is never read as HTML.
+function paintAnnouncementText(node, text) {
+  node.innerHTML = "";
+  String(text || "").split("\n").forEach((raw) => {
+    const big = /^#\s+/.test(raw);
+    const line = big ? raw.replace(/^#\s+/, "") : raw;
+    if (!line.trim()) return;
+    const p = document.createElement("p");
+    if (big) p.className = "announce-big";
+    let rest = line;
+    while (rest) {
+      const open = rest.indexOf("**");
+      const close = open >= 0 ? rest.indexOf("**", open + 2) : -1;
+      if (open < 0 || close < 0) {
+        p.appendChild(document.createTextNode(rest));
+        break;
+      }
+      if (open > 0) p.appendChild(document.createTextNode(rest.slice(0, open)));
+      const strong = document.createElement("strong");
+      strong.textContent = rest.slice(open + 2, close);
+      p.appendChild(strong);
+      rest = rest.slice(close + 2);
+    }
+    node.appendChild(p);
+  });
+}
+
 function paintAnnouncement() {
   const data = broadcastData;
   if (!data || !data.body) return;
   const head = ANNOUNCE_HEADS[hashText(broadcastKey(data)) % ANNOUNCE_HEADS.length];
   $("announceKicker").textContent = head.kicker;
   $("announceTitle").textContent = head.title;
-  $("announceBody").textContent = data.body;
+  paintAnnouncementText($("announceBody"), data.body);
   $("announceTime").textContent = formatDate(tsMillis(data.createdAt));
   const name = data.authorName || "FYNX Staff";
   $("announceAuthor").textContent = name;
-  $("announceAvatar").textContent = String(name).trim().charAt(0).toUpperCase() || "F";
+  // Author photo: saved with the announcement. Old announcements fall back to the member profile.
+  let avatar = typeof data.authorAvatar === "string" ? data.authorAvatar : "";
+  if (!avatar) {
+    if (currentUser && data.authorId === currentUser.uid && profile.avatar) avatar = profile.avatar;
+    else {
+      const cached = membersCache.find((m) => m.id === data.authorId);
+      if (cached && cached.avatar) avatar = cached.avatar;
+    }
+  }
+  renderAvatar($("announceAvatar"), avatar, name);
   const info = ROLE_INFO[data.authorRole] || { badge: "Staff", cls: "role-member" };
   const roleEl = $("announceRole");
   roleEl.textContent = info.badge;
   roleEl.className = "badge badge-" + info.cls;
+  // Announcement picture: only a data URL image is accepted.
+  const img = $("announceImg");
+  const pic = typeof data.image === "string" && /^data:image\//.test(data.image) ? data.image : "";
+  if (pic) {
+    img.src = pic;
+    img.classList.remove("hidden");
+  } else {
+    img.removeAttribute("src");
+    img.classList.add("hidden");
+  }
 }
 
 function openAnnouncement() {
@@ -2519,7 +2576,7 @@ function renderBroadcast() {
   const bodyEl = $("broadcastBody");
   if (!bodyEl) return;
   const has = !!(broadcastData && broadcastData.body);
-  bodyEl.textContent = has ? broadcastData.body : "No announcement yet.";
+  bodyEl.textContent = has ? plainAnnouncement(broadcastData.body) : "No announcement yet.";
   bodyEl.classList.toggle("none", !has);
   $("broadcastTime").textContent = has ? formatDate(tsMillis(broadcastData.createdAt)) : "";
   $("broadcastMeta").classList.toggle("hidden", !has);
@@ -2541,14 +2598,18 @@ $("broadcastForm").addEventListener("submit", async (e) => {
   showMsg(msg, "", "");
   ownBroadcastPending = true;
   try {
-    await setDoc(doc(db, "broadcasts", "latest"), {
+    const docData = {
       authorId: currentUser.uid,
       authorName: profile.displayName || "Member",
       authorRole: profile.role,
+      authorAvatar: profile.avatar || "",
       body,
       createdAt: serverTimestamp()
-    });
+    };
+    if (broadcastImage) docData.image = broadcastImage;
+    await setDoc(doc(db, "broadcasts", "latest"), docData);
     input.value = "";
+    clearBroadcastImage();
     showMsg(msg, "", "");
     toast("Announcement sent to all members.");
   } catch (err) {
@@ -2557,6 +2618,103 @@ $("broadcastForm").addEventListener("submit", async (e) => {
     showMsg(msg, "Could not send the announcement. Try again.", "error");
   } finally {
     btn.disabled = false;
+  }
+});
+
+/* ---------- Announcement composer: big text, bold text and one picture ---------- */
+function clearBroadcastImage() {
+  broadcastImage = "";
+  const fileEl = $("broadcastImageInput");
+  if (fileEl) fileEl.value = "";
+  const box = $("broadcastImagePreview");
+  if (box) box.classList.add("hidden");
+  const img = $("broadcastImagePreviewImg");
+  if (img) img.removeAttribute("src");
+}
+
+// Add or remove "# " at the start of the selected lines.
+function toggleBigLines() {
+  const ta = $("broadcastInput");
+  if (!ta) return;
+  const v = ta.value;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const lineStart = v.lastIndexOf("\n", start - 1) + 1;
+  let lineEnd = v.indexOf("\n", end);
+  if (lineEnd === -1) lineEnd = v.length;
+  const block = v.slice(lineStart, lineEnd);
+  const lines = block.split("\n");
+  const allBig = lines.some((l) => l.trim()) && lines.every((l) => !l.trim() || /^#\s+/.test(l));
+  const next = lines.map((l) => {
+    if (allBig) return l.replace(/^#\s+/, "");
+    if (!l.trim()) return l;
+    return /^#\s+/.test(l) ? l : "# " + l;
+  }).join("\n");
+  ta.value = v.slice(0, lineStart) + next + v.slice(lineEnd);
+  ta.focus();
+  ta.setSelectionRange(lineStart, lineEnd + next.length - block.length);
+}
+
+// Put "**" around the selected text, or take the marks away.
+function toggleBoldText() {
+  const ta = $("broadcastInput");
+  if (!ta) return;
+  const v = ta.value;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const sel = v.slice(start, end);
+  if (!sel) {
+    ta.value = v.slice(0, start) + "****" + v.slice(end);
+    ta.focus();
+    ta.setSelectionRange(start + 2, start + 2);
+    return;
+  }
+  if (v.slice(start - 2, start) === "**" && v.slice(end, end + 2) === "**") {
+    ta.value = v.slice(0, start - 2) + sel + v.slice(end + 2);
+    ta.focus();
+    ta.setSelectionRange(start - 2, end - 2);
+    return;
+  }
+  ta.value = v.slice(0, start) + "**" + sel + "**" + v.slice(end);
+  ta.focus();
+  ta.setSelectionRange(start + 2, end + 2);
+}
+
+$("broadcastBigBtn").addEventListener("click", toggleBigLines);
+$("broadcastBoldBtn").addEventListener("click", toggleBoldText);
+$("broadcastImageRemove").addEventListener("click", () => {
+  clearBroadcastImage();
+  showMsg($("broadcastMsg"), "", "");
+});
+$("broadcastImageInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const msg = $("broadcastMsg");
+  if (!file.type.startsWith("image/")) {
+    showMsg(msg, "Choose an image file (JPG or PNG).", "error");
+    e.target.value = "";
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    showMsg(msg, "The picture is too big. Use a picture below 8 MB.", "error");
+    e.target.value = "";
+    return;
+  }
+  try {
+    showMsg(msg, "Adding picture...", "info");
+    const dataUrl = await compressPicture(file, 760, 0.8);
+    if (dataUrl.length > 380000) {
+      showMsg(msg, "The picture is too big. Choose a smaller one.", "error");
+      e.target.value = "";
+      return;
+    }
+    broadcastImage = dataUrl;
+    $("broadcastImagePreviewImg").src = dataUrl;
+    $("broadcastImagePreview").classList.remove("hidden");
+    showMsg(msg, "", "");
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, "Could not read the picture. Try again.", "error");
   }
 });
 

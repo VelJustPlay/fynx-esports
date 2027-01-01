@@ -121,8 +121,18 @@
               <button class="btn btn-ghost btn-sm broadcast-open-btn" id="broadcastOpenBtn" type="button">Read</button>
             </div>
             <form class="broadcast-form hidden" id="broadcastForm" novalidate>
-              <input id="broadcastInput" type="text" maxlength="300" placeholder="Write a short, motivating announcement..." autocomplete="off" aria-label="Announcement message">
-              <button class="btn btn-primary btn-sm" id="broadcastSendBtn" type="submit">Send</button>
+              <textarea id="broadcastInput" rows="2" maxlength="600" placeholder="Write a short, motivating announcement..." autocomplete="off" aria-label="Announcement message"></textarea>
+              <div class="broadcast-tools">
+                <button class="btn btn-ghost btn-sm broadcast-tool" id="broadcastBigBtn" type="button" title="Make the selected lines big">Big text</button>
+                <button class="btn btn-ghost btn-sm broadcast-tool" id="broadcastBoldBtn" type="button" title="Make the selected text bold">Bold</button>
+                <label class="btn btn-ghost btn-sm broadcast-tool" for="broadcastImageInput">Picture</label>
+                <input class="hidden" id="broadcastImageInput" type="file" accept="image/*">
+                <button class="btn btn-primary btn-sm broadcast-send" id="broadcastSendBtn" type="submit">Send</button>
+              </div>
+              <div class="broadcast-img hidden" id="broadcastImagePreview">
+                <img id="broadcastImagePreviewImg" alt="Announcement picture">
+                <button class="chat-link danger" id="broadcastImageRemove" type="button">Remove picture</button>
+              </div>
             </form>
             <div class="broadcast-foot hidden" id="broadcastFoot">
               <span class="form-msg" id="broadcastMsg" role="alert"></span>
@@ -521,7 +531,8 @@
         <p class="announce-kicker" id="announceKicker"></p>
         <h2 class="announce-title" id="announceTitle">Team announcement</h2>
         <div class="announce-rule" aria-hidden="true"><span></span></div>
-        <p class="announce-body" id="announceBody"></p>
+        <div class="announce-body" id="announceBody"></div>
+        <img class="announce-img hidden" id="announceImg" alt="Announcement picture">
         <div class="announce-foot">
           <div class="announce-by">
             <span class="announce-avatar" id="announceAvatar" aria-hidden="true">F</span>

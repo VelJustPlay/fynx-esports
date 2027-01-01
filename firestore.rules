@@ -315,15 +315,22 @@ service cloud.firestore {
 
       allow create, update: if activeUser()
         && canManageRoles()
-        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorRole', 'body', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorRole', 'authorAvatar', 'body', 'image', 'createdAt'])
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.authorName is string
         && request.resource.data.authorName.size() > 1
         && request.resource.data.authorName.size() <= 80
         && request.resource.data.authorRole in ['owner', 'admin']
+        && (!('authorAvatar' in request.resource.data)
+            || (request.resource.data.authorAvatar is string
+                && request.resource.data.authorAvatar.size() <= 400000))
         && request.resource.data.body is string
         && request.resource.data.body.size() > 0
-        && request.resource.data.body.size() <= 300;
+        && request.resource.data.body.size() <= 600
+        && (!('image' in request.resource.data)
+            || (request.resource.data.image is string
+                && request.resource.data.image.size() <= 400000
+                && request.resource.data.image.matches('^data:image/(jpeg|png);base64,.+')));
 
       allow delete: if activeUser() && canManageRoles();
     }
