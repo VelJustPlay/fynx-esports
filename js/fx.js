@@ -1,5 +1,6 @@
 // FYNX hidden New Year surprise.
-// Loaded by js/ui.js on every page. No account data, no network calls, no saved files.
+// Loaded by js/ui.js on every page. The first find gives 2000 bonus coins to a signed-in member, once.
+// Later finds show only the animation. The bonus coins are not in the leaderboard.
 (function () {
   "use strict";
   if (window.__fynxNewYear) return;
@@ -26,10 +27,25 @@
     ".fxny-main { font-family: Rajdhani, Inter, system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 7.6vw, 5.4rem); line-height: .95; letter-spacing: -.01em; background: linear-gradient(100deg, #fff 0%, #fde68a 26%, #c4b5fd 58%, #fff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 26px rgba(167, 139, 250, .55)) drop-shadow(0 4px 18px rgba(0, 0, 0, .6)); animation: fxnyShine 5.4s ease both; }",
     ".fxny-year { display: block; margin-top: 4px; font-family: Rajdhani, Inter, system-ui, sans-serif; font-weight: 700; font-size: clamp(3.2rem, 12.5vw, 8.8rem); line-height: .86; letter-spacing: .06em; background: linear-gradient(180deg, #fffbe8 0%, #fcd34d 42%, #f59e0b 70%, #fde68a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 32px rgba(251, 191, 36, .5)) drop-shadow(0 6px 20px rgba(0, 0, 0, .65)); }",
     ".fxny-sub { margin-top: 16px; font-family: Inter, system-ui, sans-serif; font-size: clamp(.82rem, 1.6vw, 1rem); font-weight: 600; letter-spacing: .08em; color: rgba(245, 243, 255, .9); text-shadow: 0 2px 12px rgba(0, 0, 0, .75); }",
+    ".fxny-reward { display: inline-block; margin-top: 12px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(253, 230, 138, .55); background: rgba(20, 16, 36, .82); color: #fde68a; font-family: Inter, system-ui, sans-serif; font-size: clamp(.82rem, 1.6vw, .98rem); font-weight: 700; letter-spacing: .06em; box-shadow: 0 0 22px rgba(251, 191, 36, .35); opacity: 0; transform: translateY(8px) scale(.94); transition: opacity .35s ease, transform .35s cubic-bezier(.2, .8, .2, 1); }",
+    ".fxny-reward.show { opacity: 1; transform: none; }",
+    ".fxny-hint-wrap { flex: 1 1 100%; order: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }",
+    ".fxny-hint { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: #9895b2; font: inherit; font-size: .83rem; text-align: left; cursor: pointer; border-bottom: 1px dashed rgba(152, 149, 178, .38); transition: color .16s ease, border-color .16s ease; }",
+    ".fxny-hint:hover, .fxny-hint:focus-visible { color: #fde68a; border-color: rgba(253, 230, 138, .6); }",
+    ".fxny-hint:focus-visible { outline: 2px solid #a78bfa; outline-offset: 3px; border-radius: 4px; }",
+    ".fxny-hint-spark { color: #fde68a; font-size: .9em; }",
+    ".fxny-hint-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }",
+    ".fxny-hint-form[hidden] { display: none; }",
+    ".fxny-hint-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }",
+    ".fxny-hint-input { width: 150px; max-width: 48vw; padding: 5px 9px; border-radius: 9px; border: 1px solid rgba(167, 139, 250, .38); background: rgba(18, 16, 32, .85); color: #f5f3ff; font: inherit; font-size: .82rem; }",
+    ".fxny-hint-input:focus { outline: 2px solid rgba(167, 139, 250, .7); outline-offset: 1px; }",
+    ".fxny-hint-go { padding: 5px 12px; border-radius: 9px; border: 1px solid rgba(167, 139, 250, .42); background: rgba(124, 92, 255, .28); color: #fff; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }",
+    ".fxny-hint-go:hover { background: rgba(124, 92, 255, .44); }",
+    ".fxny-hint-msg { color: #f9a8d4; font-size: .78rem; }",
     ".fxny-title::after { content: ''; display: block; width: 130px; height: 1px; margin: 18px auto 0; background: linear-gradient(90deg, transparent, rgba(253, 230, 138, .9), transparent); box-shadow: 0 0 16px rgba(253, 230, 138, .75); }",
     "@keyframes fxnyTitle { 0% { opacity: 0; transform: translate(-50%, -44%) scale(.92); filter: blur(8px); } 10%, 79% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: blur(0); } 100% { opacity: 0; transform: translate(-50%, -54%) scale(1.03); filter: blur(4px); } }",
     "@keyframes fxnyShine { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }",
-    "@media (prefers-reduced-motion: reduce) { .fxny-glow, .fxny-vignette { animation: none; opacity: .85; } .fxny-title { animation: none; opacity: 1; filter: none; } .fxny-main { animation: none; } .fxny-confetti { display: none; } }"
+    "@media (prefers-reduced-motion: reduce) { .fxny-glow, .fxny-vignette { animation: none; opacity: .85; } .fxny-title { animation: none; opacity: 1; filter: none; } .fxny-main { animation: none; } .fxny-reward { transition: none; } .fxny-confetti { display: none; } }"
   ].join("\n");
 
   function addStyles() {
@@ -59,9 +75,13 @@
   ];
   var CONFETTI = ["#fcd34d", "#a78bfa", "#f9a8d4", "#67e8f9", "#6ee7b7", "#ffffff"];
 
-  // Extremely hidden trigger: type fireworks2027 outside a form field.
+  // Hidden trigger: type fireworks2027 outside a form field.
+  // Spaces and capitals do not matter. A small hint in the footer also opens a form for phones.
+  var typed = "";
+  function matchesTrigger(text) {
+    return String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "") === TRIGGER;
+  }
   (function initTrigger() {
-    var typed = "";
     document.addEventListener("keydown", function (e) {
       if (active || e.isComposing) return;
       var t = e.target;
@@ -75,12 +95,63 @@
         if (k === "enter" || k === "escape" || k === "backspace" || k === "tab") typed = "";
         return;
       }
+      if (!/^[a-z0-9]$/.test(k)) return;
       typed = (typed + k).slice(-24);
       if (typed.slice(-TRIGGER.length) === TRIGGER) {
         typed = "";
         launch();
       }
     }, true);
+  })();
+
+  // Footer hint. The small note tells the secret and opens a one-line form, so phones can find it too.
+  (function initHint() {
+    function addHint() {
+      var footer = document.querySelector(".site-footer .footer-inner");
+      if (!footer || document.getElementById("fxnyHint")) return;
+      addStyles();
+      var wrap = document.createElement("div");
+      wrap.className = "fxny-hint-wrap";
+      wrap.innerHTML =
+        '<button type="button" class="fxny-hint" id="fxnyHint" aria-expanded="false" aria-controls="fxnyHintForm">' +
+          '<span class="fxny-hint-spark" aria-hidden="true">✦</span>' +
+          '<span>New Year secret: type “fireworks” + the year</span>' +
+        '</button>' +
+        '<form class="fxny-hint-form" id="fxnyHintForm" hidden novalidate>' +
+          '<label class="fxny-hint-label" for="fxnyHintInput">Type the secret</label>' +
+          '<input class="fxny-hint-input" id="fxnyHintInput" type="text" maxlength="40" autocomplete="off" placeholder="type the secret">' +
+          '<button class="fxny-hint-go" type="submit">Go</button>' +
+          '<span class="fxny-hint-msg" id="fxnyHintMsg" role="status"></span>' +
+        '</form>';
+      footer.appendChild(wrap);
+      var btn = wrap.querySelector("#fxnyHint");
+      var form = wrap.querySelector("#fxnyHintForm");
+      var input = wrap.querySelector("#fxnyHintInput");
+      var msg = wrap.querySelector("#fxnyHintMsg");
+      btn.addEventListener("click", function () {
+        var open = form.hidden;
+        form.hidden = !open;
+        btn.setAttribute("aria-expanded", String(open));
+        msg.textContent = "";
+        if (open) {
+          try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+        }
+      });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (matchesTrigger(input.value)) {
+          form.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          input.value = "";
+          msg.textContent = "";
+          launch();
+        } else {
+          msg.textContent = "Not quite. Type: fireworks + the year.";
+        }
+      });
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addHint);
+    else addHint();
   })();
 
   function launch() {
@@ -101,6 +172,7 @@
         '<div class="fxny-sub">from FYNX Esports</div>' +
       '</div>';
     (document.body || document.documentElement).appendChild(layer);
+    claimReward(layer);
 
     var timers = [];
     var raf = 0;
@@ -330,5 +402,58 @@
 
     raf = requestAnimationFrame(frame);
     timers.push(setTimeout(cleanup, 9700));
+  }
+
+  // First find: give 2000 bonus coins, one time. The rules allow only one write of bonusCoins on the own profile.
+  // A guest or a member who already got the coins sees only the animation.
+  function claimReward(layer) {
+    var s = document.currentScript || document.querySelector('script[src*="fx.js"]');
+    if (!s || !s.src) return;
+    var fbUrl = s.src.replace(/fx\.js(\?.*)?$/, "firebase.js$1");
+    if (fbUrl === s.src) return;
+    import(fbUrl).then(function (fb) {
+      if (!fb || !fb.isConfigured || !fb.auth || !fb.db) return;
+      return Promise.all([
+        import("https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js"),
+        import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
+      ]).then(function (mods) {
+        var authMod = mods[0];
+        var fs = mods[1];
+        var stop = authMod.onAuthStateChanged(fb.auth, function (user) {
+          stop();
+          if (!user || !user.emailVerified) return;
+          var ref = fs.doc(fb.db, "users", user.uid);
+          fs.runTransaction(fb.db, function (tx) {
+            return tx.get(ref).then(function (snap) {
+              if (!snap.exists()) return "none";
+              var d = snap.data() || {};
+              if (d.bonusCoins !== undefined) return "already";
+              tx.update(ref, { bonusCoins: 2000 });
+              return "granted";
+            });
+          }).then(function (result) {
+            if (result === "granted") showReward(layer);
+          }).catch(function (err) {
+            // Older rules do not allow bonusCoins yet. The show still plays.
+            console.warn("FYNX bonus coins not saved:", err && err.code ? err.code : err);
+          });
+        });
+      });
+    }).catch(function () {});
+  }
+
+  function showReward(layer) {
+    if (!layer || !layer.isConnected) return;
+    var title = layer.querySelector(".fxny-title");
+    if (!title) return;
+    var box = title.querySelector(".fxny-reward");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "fxny-reward";
+      title.appendChild(box);
+    }
+    box.textContent = "+2,000 coins added";
+    box.classList.add("show");
+    try { window.dispatchEvent(new CustomEvent("fynx:bonus-coins")); } catch (err) {}
   }
 })();

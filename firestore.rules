@@ -126,7 +126,7 @@ service cloud.firestore {
 
     // Users: each member owns one profile document. Every active member can read it.
     // Fields: displayName, role, memberNo (8 hex digits), avatar, createdAt, gameId, twitch, youtube, x,
-    // bio, profileTheme, avatarFrame.
+    // bio, profileTheme, avatarFrame, worth, spent, bonusCoins, fynxPlusSince, fynxPlusUntil, streak, bestStreak, lastStreakDay.
     // Email addresses are NOT here. They live in the private "emails" collection below.
     match /users/{userId} {
       function isSelf() {
@@ -225,7 +225,7 @@ service cloud.firestore {
         && request.resource.data.spent is int
         && request.resource.data.spent == resource.data.get('spent', 0) + 170
         && request.resource.data.worth is int
-        && request.resource.data.worth >= request.resource.data.spent
+        && request.resource.data.worth + request.resource.data.get('bonusCoins', 0) >= request.resource.data.spent
         && request.resource.data.fynxPlusSince is timestamp
         && request.resource.data.fynxPlusSince <= request.time
         && (!('fynxPlusSince' in resource.data)
@@ -256,6 +256,16 @@ service cloud.firestore {
         && request.resource.data.fynxPlusUntil is timestamp
         && request.resource.data.fynxPlusUntil > request.time
         && request.resource.data.fynxPlusUntil <= request.time + duration.value(31, 'd');
+
+      // 10) Own hidden New Year surprise: one time 2000 bonus coins.
+      //     Bonus coins count in the spendable balance (worth + bonusCoins - spent).
+      //     They do not change "worth", so they are not in the leaderboard. Never changed after the first write.
+      allow update: if activeUser()
+        && isSelf()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bonusCoins'])
+        && !('bonusCoins' in resource.data)
+        && request.resource.data.bonusCoins is int
+        && request.resource.data.bonusCoins == 2000;
 
       // Instant account deletion: a member can delete the own profile at any time.
       // The Owner can also delete the profile of another member (from the account list).

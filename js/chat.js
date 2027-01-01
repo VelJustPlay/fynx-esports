@@ -31,7 +31,7 @@ function markSessionCurrent() {
 const $ = (id) => document.getElementById(id);
 
 let currentUser = null;
-let profile = { displayName: "", avatar: "", role: "member" };
+let profile = { displayName: "", avatar: "", role: "member", worth: 0, spent: 0, bonusCoins: 0 };
 let members = [];
 let active = { type: "all", peer: null };
 let publicMsgs = [];
@@ -64,6 +64,21 @@ function roleInfo(role) {
 }
 function isStaff() {
   return ["owner", "admin", "moderator"].includes(profile.role);
+}
+
+// Top header coin sign: worth minus spent, plus bonus coins from the hidden New Year surprise.
+function coinNumber(v) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function renderHeadCoins() {
+  const pill = $("headCoins");
+  if (!pill) return;
+  const coins = Math.max(0, coinNumber(profile.worth) + coinNumber(profile.bonusCoins) - coinNumber(profile.spent));
+  const num = $("headCoinsValue");
+  if (num) num.textContent = coins.toLocaleString("en-US");
+  pill.setAttribute("aria-label", "Your coins: " + coins.toLocaleString("en-US"));
+  pill.hidden = false;
 }
 
 /* ---------- Helpers ---------- */
@@ -263,11 +278,14 @@ if (!isConfigured) {
       profile = {
         displayName: d.displayName || user.displayName || "Member",
         avatar: d.avatar || "",
-        role: d.role || "member"
+        role: d.role || "member",
+        worth: coinNumber(d.worth),
+        spent: coinNumber(d.spent),
+        bonusCoins: coinNumber(d.bonusCoins)
       };
     } catch (err) {
       console.error("Profile load failed:", err);
-      profile = { displayName: user.displayName || "Member", avatar: "", role: "member" };
+      profile = { displayName: user.displayName || "Member", avatar: "", role: "member", worth: 0, spent: 0, bonusCoins: 0 };
     }
 
     // Let the Back shortly page know when the VelJustPlay owner account is signed in.
@@ -278,6 +296,15 @@ if (!isConfigured) {
     } catch (err) {}
 
     $("chatMain").hidden = false;
+    renderHeadCoins();
+    onSnapshot(doc(db, "users", user.uid), (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      profile.worth = coinNumber(d.worth);
+      profile.spent = coinNumber(d.spent);
+      profile.bonusCoins = coinNumber(d.bonusCoins);
+      renderHeadCoins();
+    }, (err) => console.error("Coin watch failed:", err));
     await loadMembers();
     watchPublic();
     openFromUrl();

@@ -46,7 +46,7 @@ let broadcastUnsub = null;
 let broadcastData = null;
 let ownBroadcastPending = false;
 let broadcastImage = "";
-let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", bio: "", profileTheme: "violet", avatarFrame: "none", twitch: "", youtube: "", x: "", worth: 0, spent: 0, fynxPlusSeason: 0, fynxPlusSince: null, fynxPlusUntil: null, streak: 0, bestStreak: 0, lastStreakDay: "" };
+let profile = { displayName: "", email: "", avatar: "", memberNo: "", role: "member", createdAt: null, gameId: "", bio: "", profileTheme: "violet", avatarFrame: "none", twitch: "", youtube: "", x: "", worth: 0, spent: 0, bonusCoins: 0, fynxPlusSeason: 0, fynxPlusSince: null, fynxPlusUntil: null, streak: 0, bestStreak: 0, lastStreakDay: "" };
 const PROFILE_THEMES = ["violet", "aurora", "ember", "rose", "mint", "gold"];
 const AVATAR_FRAMES = ["none", "ring", "gold", "aurora", "rose"];
 let profileThemeDraft = "violet";
@@ -316,6 +316,7 @@ if (!isConfigured) {
         x: "",
         worth: 0,
         spent: 0,
+        bonusCoins: 0,
         fynxPlusSeason: 0,
         fynxPlusSince: null,
         fynxPlusUntil: null,
@@ -485,6 +486,7 @@ async function loadProfile() {
     x: data.x || "",
     worth: normalizeWorth(data.worth),
     spent: normalizeSpent(data.spent),
+    bonusCoins: normalizeBonus(data.bonusCoins),
     fynxPlusSeason: Number(data.fynxPlusSeason) || 0,
     fynxPlusSince: data.fynxPlusSince || null,
     fynxPlusUntil: data.fynxPlusUntil || null,
@@ -538,6 +540,17 @@ function renderHeader() {
   } catch (err) {}
 }
 
+// Top header coin sign: the coins the member can spend (worth + bonus - spent).
+function renderHeadCoins() {
+  const pill = $("headCoins");
+  if (!pill) return;
+  const coins = coinBalance();
+  const num = $("headCoinsValue");
+  if (num) num.textContent = formatWorth(coins);
+  pill.setAttribute("aria-label", "Your coins: " + formatWorth(coins));
+  pill.hidden = false;
+}
+
 function renderPass() {
   const info = roleInfo(profile.role);
   const card = $("passCard");
@@ -546,6 +559,7 @@ function renderPass() {
   $("passLabel").textContent = info.label;
   $("passHex").textContent = profile.memberNo || "--------";
   $("passWorth").textContent = formatWorth(profile.worth);
+  renderHeadCoins();
   $("passName").textContent = String(profile.displayName || "MEMBER").toUpperCase();
   const ms = tsMillis(profile.createdAt);
   $("passSince").textContent = ms
@@ -573,6 +587,19 @@ function watchOwnProfile() {
     if (nextWorth !== profile.worth) {
       profile.worth = nextWorth;
       renderPass();
+      if (typeof renderShop === "function") renderShop();
+      if (typeof renderClubs === "function") renderClubs();
+      changed = true;
+    }
+
+    // Bonus coins from the hidden New Year surprise: a one-time 2000, not in the leaderboard.
+    const nextBonus = normalizeBonus(data.bonusCoins);
+    if (nextBonus !== profile.bonusCoins) {
+      profile.bonusCoins = nextBonus;
+      const mineBonus = membersCache.find((m) => m.id === currentUser.uid);
+      if (mineBonus) mineBonus.bonusCoins = nextBonus;
+      renderPass();
+      renderProfile();
       if (typeof renderShop === "function") renderShop();
       if (typeof renderClubs === "function") renderClubs();
       changed = true;
@@ -638,6 +665,7 @@ function watchOwnProfile() {
     const cached = membersCache.find((m) => m.id === currentUser.uid);
     if (cached) {
       cached.worth = profile.worth;
+      cached.bonusCoins = profile.bonusCoins;
       cached.streak = profile.streak;
       cached.bestStreak = profile.bestStreak;
       cached.lastStreakDay = profile.lastStreakDay;
@@ -3570,9 +3598,16 @@ function normalizeSpent(value) {
   return n;
 }
 
-// Coins the member can still spend: worth minus spent.
+// Bonus coins (the hidden New Year surprise) are a whole number and stay out of the leaderboard.
+function normalizeBonus(value) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, WORTH_MAX);
+}
+
+// Coins the member can still spend: worth minus spent, plus bonus coins.
 function coinBalance() {
-  return Math.max(0, normalizeWorth(profile.worth) - normalizeSpent(profile.spent));
+  return Math.max(0, normalizeWorth(profile.worth) + normalizeBonus(profile.bonusCoins) - normalizeSpent(profile.spent));
 }
 
 function isFynxPlus(u) {
@@ -4518,8 +4553,9 @@ async function buyFynxPlus(btn) {
       const d = snap.data();
       if (isFynxPlus(d)) throw new Error("already");
       const worth = normalizeWorth(d.worth);
+      const bonus = normalizeBonus(d.bonusCoins);
       const spent = normalizeSpent(d.spent);
-      if (worth - spent < price) throw new Error("coins");
+      if (worth + bonus - spent < price) throw new Error("coins");
       const patch = { spent: spent + price, fynxPlusUntil: new Date(now + FYNXPLUS_MONTH_MS) };
       if (!tsMillis(d.fynxPlusSince)) patch.fynxPlusSince = new Date(now);
       tx.update(ref, patch);
@@ -4583,7 +4619,7 @@ async function syncFynxPlus(force) {
       profile.fynxPlusUntil = { seconds: Math.floor(nextUntil / 1000), nanoseconds: 0 };
       if (cached) { cached.fynxPlusSince = profile.fynxPlusSince; cached.fynxPlusUntil = profile.fynxPlusUntil; }
       toast("Your season pass is now one month of FYNX+. Member since " + formatMemberDate(now) + ".");
-    } else if (normalizeWorth(d.worth) - normalizeSpent(d.spent) >= FYNXPLUS_PRICE) {
+    } else if (normalizeWorth(d.worth) + normalizeBonus(d.bonusCoins) - normalizeSpent(d.spent) >= FYNXPLUS_PRICE) {
       const spent = normalizeSpent(d.spent);
       const nextUntil = Date.now() + FYNXPLUS_MONTH_MS;
       await updateDoc(ref, { spent: spent + FYNXPLUS_PRICE, fynxPlusUntil: new Date(nextUntil) });
