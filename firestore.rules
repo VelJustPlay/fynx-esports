@@ -771,6 +771,26 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if activeUser() && canManageClub(clubId);
       }
+
+      // Club announcements: club owner, Owner and Admin post them. Club members read them.
+      // Members see a red dot on Clubs until they open the club page.
+      match /announcements/{annId} {
+        allow read: if activeUser() && (clubMember(clubId) || canManageClub(clubId));
+        allow create: if activeUser()
+          && canManageClub(clubId)
+          && request.resource.data.keys().hasOnly(['title', 'text', 'createdAt', 'createdBy', 'createdByName'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 80
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 600
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdByName is string
+          && request.resource.data.createdByName.size() <= 40;
+        allow update: if false;
+        allow delete: if activeUser() && canManageClub(clubId);
+      }
     }
   }
 }

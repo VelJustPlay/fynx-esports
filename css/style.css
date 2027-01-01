@@ -2608,6 +2608,23 @@ button.event-person:hover { border-color: var(--accent-line); }
   background: rgba(251, 191, 36, 0.14);
 }
 
+/* Club announcements: list items and the red dot on a club with new news. */
+.club-ann-dot { display: inline-block; vertical-align: middle; margin-left: 8px; }
+.club-ann-list { display: flex; flex-direction: column; gap: 8px; }
+.club-ann {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.club-ann-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.club-ann-title { font-weight: 700; }
+.club-ann-meta { color: var(--muted); font-size: 0.78rem; }
+.club-ann-text { margin: 0; font-size: 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Shop: categories and the FYNX+ premium item. */
 .club-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .shop-cat-panel { display: flex; flex-direction: column; gap: 12px; }

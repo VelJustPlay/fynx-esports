@@ -60,6 +60,7 @@ let seasonsData = [];
 let ticketReplyUnsubs = {};
 const ticketReplyLatest = {};
 const ticketSeen = {};
+const clubAnnSeen = {}; // clubId -> time of the newest club announcement this member saw
 
 const STATUS_BADGE = { open: "badge-open", answered: "badge-answered", closed: "badge-closed" };
 
@@ -309,6 +310,7 @@ if (!isConfigured) {
     watchTickets();
     watchBroadcast();
     Object.assign(ticketSeen, loadTicketSeen());
+    Object.assign(clubAnnSeen, loadClubAnnSeen());
     watchSeasons();
     loadClubs();
   });
@@ -3362,6 +3364,7 @@ const clubLeagues = {};
 const clubApplicants = {};
 const clubResults = {};
 const clubApplications = {};
+const clubAnnouncements = {}; // clubId -> list of announcements
 let clubView = "list"; // "list" | "mine" | "manage" | "view"
 let clubMineId = null;
 let clubManageId = null;
@@ -3405,6 +3408,85 @@ function clubById(id) {
 function clubName(clubId) {
   const c = clubById(clubId);
   return c ? (c.name || "Club") : "";
+}
+
+// Club announcements: read state is saved in this browser, like the ticket reply dot.
+function loadClubAnnSeen() {
+  if (!currentUser) return {};
+  try {
+    const raw = window.localStorage.getItem("fynxClubAnnSeen:" + currentUser.uid);
+    const map = raw ? JSON.parse(raw) : {};
+    return map && typeof map === "object" ? map : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveClubAnnSeen() {
+  if (!currentUser) return;
+  try {
+    window.localStorage.setItem("fynxClubAnnSeen:" + currentUser.uid, JSON.stringify(clubAnnSeen));
+  } catch (err) {
+    // Browser storage can be off. The dot still works until the page closes.
+  }
+}
+
+function clubAnnList(clubId) {
+  return (clubAnnouncements[clubId] || []).slice().sort((a, b) => tsNewest(b.createdAt) - tsNewest(a.createdAt));
+}
+
+function clubAnnLatest(clubId) {
+  let latest = 0;
+  for (const a of clubAnnouncements[clubId] || []) {
+    const t = tsMillis(a.createdAt);
+    if (t > latest) latest = t;
+  }
+  return latest;
+}
+
+function hasUnreadClubAnn(clubId) {
+  if (!clubMembership[clubId]) return false;
+  return clubAnnLatest(clubId) > (clubAnnSeen[clubId] || 0);
+}
+
+function updateClubNavDot() {
+  const dot = $("clubsNavDot");
+  if (!dot || !currentUser) return;
+  const unread = myClubIds().some((id) => hasUnreadClubAnn(id));
+  dot.classList.toggle("hidden", !unread);
+  const link = dot.closest ? dot.closest(".side-link") : null;
+  if (link) {
+    if (unread) link.setAttribute("aria-label", "Clubs: new club announcement");
+    else link.removeAttribute("aria-label");
+  }
+}
+
+function markClubAnnSeen(clubId) {
+  const latest = clubAnnLatest(clubId);
+  if (!latest || latest <= (clubAnnSeen[clubId] || 0)) return;
+  clubAnnSeen[clubId] = latest;
+  saveClubAnnSeen();
+  updateClubNavDot();
+}
+
+function clubAnnCard(a, onDelete) {
+  const item = el("article", "club-ann");
+  const head = el("div", "club-ann-head");
+  head.appendChild(el("strong", "club-ann-title", a.title || "Announcement"));
+  const when = tsMillis(a.createdAt);
+  const who = a.createdByName || memberName(a.createdBy) || "";
+  head.appendChild(el("span", "club-ann-meta", [who, when ? formatFullDate(when) : ""].filter(Boolean).join(" · ")));
+  item.appendChild(head);
+  if (a.text) item.appendChild(el("p", "club-ann-text", a.text));
+  if (onDelete) {
+    const bar = el("div", "club-actions");
+    const del = el("button", "btn btn-danger btn-sm", "Delete");
+    del.type = "button";
+    del.addEventListener("click", () => onDelete(del));
+    bar.appendChild(del);
+    item.appendChild(bar);
+  }
+  return item;
 }
 
 function isGlobalOwner() {
@@ -3524,6 +3606,17 @@ async function loadClubs() {
         clubMyApplications[c.id] = false;
       }
     }
+    // Announcements of the clubs this member is in, for the red dot.
+    for (const c of clubsData) {
+      if (!clubMembership[c.id]) continue;
+      try {
+        const aSnap = await getDocs(collection(db, "clubs", c.id, "announcements"));
+        clubAnnouncements[c.id] = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (err) {
+        console.error("Club announcements read failed:", err);
+      }
+    }
+    updateClubNavDot();
     const mine = myClubIds();
     if (clubView === "mine") {
       if (!clubMineId || !clubMembership[clubMineId]) clubMineId = mine[0] || null;
@@ -3548,7 +3641,8 @@ async function loadClubData(clubId) {
     getDocs(collection(db, "clubs", clubId, "members")),
     getDocs(collection(db, "clubs", clubId, "leagues")),
     getDocs(collection(db, "clubs", clubId, "results")),
-    canManageClub(clubById(clubId)) ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] })
+    canManageClub(clubById(clubId)) ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] }),
+    getDocs(collection(db, "clubs", clubId, "announcements"))
   ]);
   clubMembers[clubId] = snaps[0].docs.map((d) => ({ id: d.id, ...d.data() }));
   clubLeagues[clubId] = snaps[1].docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -3560,6 +3654,7 @@ async function loadClubData(clubId) {
   clubResults[clubId] = snaps[2].docs.map((d) => ({ id: d.id, ...d.data() }));
   clubResults[clubId].sort((a, b) => tsNewest(b.racedAt) - tsNewest(a.racedAt));
   clubApplications[clubId] = snaps[3].docs.map((d) => ({ id: d.id, ...d.data() }));
+  clubAnnouncements[clubId] = snaps[4].docs.map((d) => ({ id: d.id, ...d.data() }));
   clubApplicants[clubId] = {};
   for (const l of clubLeagues[clubId]) {
     const aSnap = await getDocs(collection(db, "clubs", clubId, "leagues", l.id, "applicants"));
@@ -3572,6 +3667,7 @@ function renderClubs() {
   if (!root) return;
   root.innerHTML = "";
   root.className = "clubs-root";
+  updateClubNavDot();
 
   if (clubsError) {
     root.appendChild(el("p", "empty", clubsError));
@@ -3830,7 +3926,13 @@ function buildClubCard(c) {
   const top = el("div", "club-card-top");
   top.appendChild(clubIconNode(c, false));
   const titleWrap = el("div", "club-card-title");
-  titleWrap.appendChild(el("h3", "club-name", c.name || "Club"));
+  const nameEl = el("h3", "club-name", c.name || "Club");
+  if (hasUnreadClubAnn(c.id)) {
+    const dot = el("span", "side-dot club-ann-dot");
+    dot.title = "New club announcement";
+    nameEl.appendChild(dot);
+  }
+  titleWrap.appendChild(nameEl);
   if (c.game) {
     const meta = el("div", "club-meta-row");
     meta.appendChild(el("span", "badge badge-event", c.game));
@@ -4031,6 +4133,23 @@ function renderClubPage(root, clubId, manage, visitor) {
   if (manage) {
     renderClubManagePanels(root, clubId);
     return;
+  }
+
+  // A member who opens the club page has seen the announcements: clear the red dot.
+  if (!visitor) markClubAnnSeen(clubId);
+
+  // Club announcements from the club owner, global Owner or Admin.
+  const anns = clubAnnList(clubId);
+  if (anns.length) {
+    const annPanel = el("section", "panel club-panel");
+    const ahead = el("div", "club-panel-head");
+    ahead.appendChild(el("h3", "club-panel-title", "Announcements"));
+    ahead.appendChild(el("span", "count-badge", String(anns.length)));
+    annPanel.appendChild(ahead);
+    const annList = el("div", "club-ann-list");
+    for (const a of anns) annList.appendChild(clubAnnCard(a));
+    annPanel.appendChild(annList);
+    root.appendChild(annPanel);
   }
 
   // Discord button: the club owner sets the invite link in the club builder.
@@ -4768,6 +4887,80 @@ function renderClubManagePanels(root, clubId) {
     resPanel.appendChild(listBox);
   }
   root.appendChild(resPanel);
+
+  // Announcements: club owner, global Owner and Admin post them. Members see a red dot until they open the club page.
+  const annPanel = el("section", "panel club-panel");
+  const anhead = el("div", "club-panel-head");
+  anhead.appendChild(el("h3", "club-panel-title", "Announcements"));
+  annPanel.appendChild(anhead);
+  annPanel.appendChild(el("p", "club-panel-sub", "Post an announcement for all club members. Members see a red dot on Clubs and on the club card until they open the club page."));
+  const annForm = el("form", "club-form");
+  annForm.noValidate = true;
+  const annTitleField = el("div", "field");
+  annTitleField.appendChild(el("label", "", "Title (optional)"));
+  const annTitle = document.createElement("input");
+  annTitle.type = "text"; annTitle.maxLength = 80; annTitle.placeholder = "For example: No lobby this Friday";
+  annTitleField.appendChild(annTitle);
+  annForm.appendChild(annTitleField);
+  const annTextField = el("div", "field");
+  annTextField.appendChild(el("label", "", "Text"));
+  const annText = document.createElement("textarea");
+  annText.maxLength = 600; annText.rows = 3; annText.placeholder = "Write the announcement";
+  annTextField.appendChild(annText);
+  annForm.appendChild(annTextField);
+  const annMsg = el("p", "form-msg");
+  annMsg.setAttribute("role", "alert");
+  annForm.appendChild(annMsg);
+  const annBtns = el("div", "club-actions");
+  const annPost = el("button", "btn btn-primary btn-sm", "Post announcement");
+  annPost.type = "submit";
+  annBtns.appendChild(annPost);
+  annForm.appendChild(annBtns);
+  annForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const t = annTitle.value.trim();
+    const body = annText.value.trim();
+    if (!body) return showMsg(annMsg, "Write the announcement text.", "error");
+    if (t.length > 80) return showMsg(annMsg, "The title is too long (80 characters max).", "error");
+    if (body.length > 600) return showMsg(annMsg, "The text is too long (600 characters max).", "error");
+    annPost.disabled = true;
+    try {
+      await addDoc(collection(db, "clubs", clubId, "announcements"), {
+        title: t,
+        text: body,
+        createdAt: serverTimestamp(),
+        createdBy: currentUser.uid,
+        createdByName: profile.displayName || "Staff"
+      });
+      toast("Announcement posted.");
+      await loadClubData(clubId);
+      renderClubs();
+    } catch (err) {
+      console.error(err);
+      annPost.disabled = false;
+      showMsg(annMsg, "Could not post the announcement. Try again.", "error");
+    }
+  });
+  annPanel.appendChild(annForm);
+  const annList = clubAnnList(clubId);
+  if (!annList.length) annPanel.appendChild(el("p", "empty", "No announcements yet."));
+  for (const a of annList) {
+    annPanel.appendChild(clubAnnCard(a, async (btn) => {
+      if (!window.confirm("Delete this announcement?")) return;
+      btn.disabled = true;
+      try {
+        await deleteDoc(doc(db, "clubs", clubId, "announcements", a.id));
+        toast("Announcement deleted.");
+        await loadClubData(clubId);
+        renderClubs();
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        toast("Could not delete the announcement. Try again.");
+      }
+    }));
+  }
+  root.appendChild(annPanel);
 }
 
 /* ----- Club builder: the club owner edits the club page ----- */
