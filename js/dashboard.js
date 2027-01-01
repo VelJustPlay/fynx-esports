@@ -466,9 +466,8 @@ async function loadProfile() {
 
   const snap = await getDoc(doc(db, "users", user.uid));
   const data = snap.exists() ? snap.data() : {};
-  if (snap.exists() && ("bio" in data || "profileTheme" in data || "avatarFrame" in data)) {
-    clearLocalProfileLook(user.uid);
-  }
+  const hasSavedLook = snap.exists() && "bio" in data && "profileTheme" in data && "avatarFrame" in data;
+  if (hasSavedLook) clearLocalProfileLook(user.uid);
   const localLook = readLocalProfileLook(user.uid) || {};
   profile = {
     displayName: data.displayName || user.displayName || "Member",
@@ -618,9 +617,9 @@ function watchOwnProfile() {
 
     const hasLook = "bio" in data || "profileTheme" in data || "avatarFrame" in data;
     if (hasLook) {
-      const nextBio = typeof data.bio === "string" ? data.bio : "";
-      const nextTheme = normalizeProfileTheme(data.profileTheme);
-      const nextFrame = normalizeAvatarFrame(data.avatarFrame);
+      const nextBio = "bio" in data && typeof data.bio === "string" ? data.bio : profile.bio;
+      const nextTheme = "profileTheme" in data ? normalizeProfileTheme(data.profileTheme) : profile.profileTheme;
+      const nextFrame = "avatarFrame" in data ? normalizeAvatarFrame(data.avatarFrame) : profile.avatarFrame;
       if (nextBio !== profile.bio || nextTheme !== profile.profileTheme || nextFrame !== profile.avatarFrame) {
         profile.bio = nextBio;
         profile.profileTheme = nextTheme;

@@ -77,16 +77,6 @@ a { -webkit-tap-highlight-color: transparent; }
 
 .container { width: min(1180px, 92%); }
 
-/* ---------- Scrollbars ---------- */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border: 3px solid transparent;
-  background-clip: padding-box;
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); background-clip: padding-box; }
-
 /* ---------- Header and main menu ---------- */
 .site-header {
   position: sticky;
@@ -1476,10 +1466,8 @@ button.event-person:hover { border-color: rgba(168, 149, 255, 0.45); background:
     box-shadow: 0 16px 36px -22px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     backdrop-filter: blur(22px) saturate(160%);
     -webkit-backdrop-filter: blur(22px) saturate(160%);
-    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
-  .side-nav::-webkit-scrollbar { display: none; }
 
   .side-group { display: contents; }
   .side-group-title { display: none; }
@@ -1616,10 +1604,8 @@ button.event-person:hover { border-color: rgba(168, 149, 255, 0.45); background:
     overflow-x: auto;
     overflow-y: hidden;
     padding: 0;
-    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
-  .legal-toc nav::-webkit-scrollbar { display: none; }
   .legal-toc nav a {
     flex: none;
     white-space: nowrap;
@@ -2305,12 +2291,12 @@ body.fx-drag-active * {
 }
 
 /* ---------- Profile themes, frames and live preview ---------- */
-[data-profile-theme="violet"] { --pf-a: #7c5cff; --pf-b: #b48cff; --pf-c: #6d4df2; --pf-glow: rgba(124, 92, 255, 0.45); }
-[data-profile-theme="aurora"] { --pf-a: #22d3ee; --pf-b: #8b5cf6; --pf-c: #34d399; --pf-glow: rgba(56, 189, 248, 0.35); }
-[data-profile-theme="ember"] { --pf-a: #fb923c; --pf-b: #f43f5e; --pf-c: #fbbf24; --pf-glow: rgba(244, 114, 82, 0.38); }
-[data-profile-theme="rose"] { --pf-a: #f472b6; --pf-b: #c084fc; --pf-c: #fb7185; --pf-glow: rgba(244, 114, 182, 0.38); }
-[data-profile-theme="mint"] { --pf-a: #34d399; --pf-b: #22d3ee; --pf-c: #14b8a6; --pf-glow: rgba(52, 211, 153, 0.35); }
-[data-profile-theme="gold"] { --pf-a: #fbbf24; --pf-b: #f59e0b; --pf-c: #fde68a; --pf-glow: rgba(251, 191, 36, 0.35); }
+[data-profile-theme="violet"], .theme-option[data-theme="violet"] { --pf-a: #7c5cff; --pf-b: #b48cff; --pf-c: #6d4df2; --pf-glow: rgba(124, 92, 255, 0.45); }
+[data-profile-theme="aurora"], .theme-option[data-theme="aurora"] { --pf-a: #22d3ee; --pf-b: #8b5cf6; --pf-c: #34d399; --pf-glow: rgba(56, 189, 248, 0.35); }
+[data-profile-theme="ember"], .theme-option[data-theme="ember"] { --pf-a: #fb923c; --pf-b: #f43f5e; --pf-c: #fbbf24; --pf-glow: rgba(244, 114, 82, 0.38); }
+[data-profile-theme="rose"], .theme-option[data-theme="rose"] { --pf-a: #f472b6; --pf-b: #c084fc; --pf-c: #fb7185; --pf-glow: rgba(244, 114, 182, 0.38); }
+[data-profile-theme="mint"], .theme-option[data-theme="mint"] { --pf-a: #34d399; --pf-b: #22d3ee; --pf-c: #14b8a6; --pf-glow: rgba(52, 211, 153, 0.35); }
+[data-profile-theme="gold"], .theme-option[data-theme="gold"] { --pf-a: #fbbf24; --pf-b: #f59e0b; --pf-c: #fde68a; --pf-glow: rgba(251, 191, 36, 0.35); }
 
 .avatar.av-frame-ring { box-shadow: 0 0 0 2px #0d0c18, 0 0 0 4px rgba(211, 200, 255, 0.95), 0 0 14px rgba(167, 139, 250, 0.35); }
 .avatar.av-frame-gold { box-shadow: 0 0 0 2px #0d0c18, 0 0 0 4px #fbbf24, 0 0 14px rgba(251, 191, 36, 0.5); }
@@ -2405,15 +2391,9 @@ body.fx-drag-active * {
   height: 18px;
   flex: none;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--sw-a), var(--sw-b) 55%, var(--sw-c, var(--sw-b)));
+  background: linear-gradient(135deg, var(--pf-a), var(--pf-b) 55%, var(--pf-c, var(--pf-b)));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
 }
-.sw-violet { --sw-a: #7c5cff; --sw-b: #b48cff; --sw-c: #6d4df2; }
-.sw-aurora { --sw-a: #22d3ee; --sw-b: #8b5cf6; --sw-c: #34d399; }
-.sw-ember { --sw-a: #fb923c; --sw-b: #f43f5e; --sw-c: #fbbf24; }
-.sw-rose { --sw-a: #f472b6; --sw-b: #c084fc; --sw-c: #fb7185; }
-.sw-mint { --sw-a: #34d399; --sw-b: #22d3ee; --sw-c: #14b8a6; }
-.sw-gold { --sw-a: #fbbf24; --sw-b: #f59e0b; --sw-c: #fde68a; }
 
 .frame-preview {
   width: 20px;

@@ -480,7 +480,7 @@
 
   // Horizontal bars scroll with mouse click + drag, with the normal click kept.
   function initDragScroll() {
-    var SEL = ".side-nav, .legal-toc nav, .club-bar, .club-tabs, .ticket-filters";
+    var SEL = ".side-nav, .legal-toc nav";
     var drag = null;
     var suppressClick = false;
     var skipClickTimer = 0;
