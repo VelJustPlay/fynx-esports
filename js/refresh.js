@@ -7,7 +7,7 @@
 //    No text is lost.
 (function () {
   "use strict";
-  var PAGE_VERSION = "2.1.14";
+  var PAGE_VERSION = "2.1.15";
   var pending = "";
   var dirty = [];
   var CHECK_MS = 3 * 60 * 1000;
