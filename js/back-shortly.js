@@ -1,29 +1,32 @@
-// FYNX Esports - scheduled "Back shortly" page.
+// FYNX Esports - scheduled "Back shortly" countdown page.
 // Starts on 1 January 2027 at 15:00 UTC+1 (14:00 UTC).
-// It stays on until it is removed from the pages.
-// VelJustPlay (and the site Owner account) can hide the lock with the
-// "Hide lock" button. The lock stays on for every other visitor.
-// A private link also turns the button on for that browser: ?owner=veljustplay
+// The countdown ends at 18:30 UTC+1 (17:30 UTC).
+// At that time the page plays an unlock animation and shows the site.
+// After 18:30 UTC+1 the lock never shows again, also not for VelJustPlay.
+// Before then, VelJustPlay (and the site Owner account) can use the
+// "Preview unlock" button to see the animation, and "Show lock" to return.
+// A private link also turns the buttons on for that browser: ?owner=veljustplay
 // No network calls. Only two small flags are saved in the browser storage.
 (function () {
   "use strict";
 
   var START_AT = Date.UTC(2027, 0, 1, 14, 0, 0); // 15:00 in UTC+1
+  var UNLOCK_AT = Date.UTC(2027, 0, 1, 17, 30, 0); // 18:30 in UTC+1
   var ROOT_ID = "fxBackShortly";
   var STYLE_ID = "fxbsStyle";
   var OWNER_NAME = "veljustplay";
   var OWNER_KEY = "fynxLockOwner";
   var HIDDEN_KEY = "fynxLockHidden";
 
-  if (window.__fynxBackShortlyLoaded) {
-    if (Date.now() >= START_AT) show();
-    return;
-  }
+  if (window.__fynxBackShortlyLoaded) return;
   window.__fynxBackShortlyLoaded = true;
 
   var timer = null;
   var shown = false;
   var clockTimer = null;
+  var unlocking = false;
+  var unlockDone = false;
+  var unlockTimer = null;
   var ownerVerified = false;
   var baseTitle = null;
   var focusGuardAdded = false;
@@ -37,6 +40,8 @@ html[data-fx-bs="on"] {
   scroll-behavior: auto !important;
 }
 html[data-fx-bs="on"] > body { display: none !important; }
+html[data-fx-bs="unlocking"] { height: auto !important; overflow: auto !important; background: #06060d !important; }
+html[data-fx-bs="unlocking"] > body { display: block !important; }
 #fxBackShortly, #fxBackShortly *, #fxBackShortly *::before, #fxBackShortly *::after { box-sizing: border-box; }
 #fxBackShortly i { font-style: normal; }
 
@@ -400,6 +405,23 @@ html[data-fx-bs="on"] > body { display: none !important; }
   text-shadow: 0 0 26px rgba(124, 92, 255, .35);
 }
 .fxbs-date { margin-top: 4px; color: #9d99bc; font-size: 11.5px; letter-spacing: .01em; }
+.fxbs-progress {
+  position: relative;
+  height: 5px;
+  margin-top: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  overflow: hidden;
+}
+.fxbs-progress i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c5cff, #b48cff 55%, #67e8f9);
+  box-shadow: 0 0 12px rgba(124, 92, 255, .65);
+  transition: width .9s linear;
+}
 
 .fxbs-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .fxbs-chip {
@@ -594,7 +616,7 @@ html[data-fx-bs="on"] > body { display: none !important; }
 .fxbs-foot-note { display: inline-flex; align-items: center; gap: 7px; color: #a9a5c6; }
 .fxbs-foot-note .fxbs-spark-ico { width: 14px; height: 14px; color: #ffd166; }
 
-/* VelJustPlay owner preview: Hide lock and Show lock buttons */
+/* VelJustPlay owner preview: Preview unlock and Show lock buttons */
 .fxbs-owner-btn {
   display: inline-flex;
   align-items: center;
@@ -687,6 +709,86 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
   animation: fxbsPulse 2.4s ease-in-out infinite;
 }
 
+/* ---------- Unlock animation ---------- */
+#fxBackShortly.fxbs-unlocking {
+  pointer-events: none;
+  animation: fxbsOverlayOut 2.75s cubic-bezier(.25, .7, .3, 1) both;
+}
+#fxBackShortly.fxbs-unlocking .fxbs-stage { animation: fxbsStageOut 1.9s cubic-bezier(.25, .7, .3, 1) both; }
+#fxBackShortly.fxbs-unlocking .fxbs-window { animation: fxbsWindowOut 1.35s cubic-bezier(.2, .9, .3, 1) both; }
+#fxBackShortly.fxbs-unlocking .fxbs-bg { animation: fxbsBgOut 1.65s ease both; }
+#fxBackShortly.fxbs-unlocking .fxbs-under { animation: fxbsUnderOut .55s ease both; }
+.fxbs-unlock {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+#fxBackShortly.fxbs-unlocking .fxbs-unlock { opacity: 1; }
+.fxbs-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 255, 255, .96), rgba(189, 172, 255, .62) 24%, rgba(124, 92, 255, .28) 48%, rgba(34, 211, 238, .12) 62%, transparent 76%);
+}
+#fxBackShortly.fxbs-unlocking .fxbs-flash { animation: fxbsFlash 1.5s ease-out .04s both; }
+.fxbs-ring-burst {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 220px; height: 220px;
+  margin: -110px 0 0 -110px;
+  border-radius: 50%;
+  border: 2px solid rgba(226, 218, 255, .85);
+  opacity: 0;
+  box-shadow: 0 0 30px rgba(124, 92, 255, .45), inset 0 0 24px rgba(124, 92, 255, .3);
+}
+.fxbs-ring-burst--2 { border-color: rgba(103, 232, 249, .72); }
+#fxBackShortly.fxbs-unlocking .fxbs-ring-burst--1 { animation: fxbsBurstRing 1.9s cubic-bezier(.2, .7, .2, 1) .08s both; }
+#fxBackShortly.fxbs-unlocking .fxbs-ring-burst--2 { animation: fxbsBurstRing 1.9s cubic-bezier(.2, .7, .2, 1) .26s both; }
+.fxbs-burst-bit {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 8px; height: 14px;
+  margin: -7px 0 0 -4px;
+  border-radius: 2px;
+  background: var(--c, #ffd166);
+  box-shadow: 0 0 12px var(--c, #ffd166);
+  opacity: 0;
+}
+#fxBackShortly.fxbs-unlocking .fxbs-burst-bit { animation: fxbsBurstBit var(--dur, 1.8s) cubic-bezier(.15, .65, .25, 1) var(--d, 0s) both; }
+.fxbs-unlock-msg {
+  position: relative;
+  z-index: 2;
+  padding: 0 18px;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(18px) scale(.92);
+}
+#fxBackShortly.fxbs-unlocking .fxbs-unlock-msg { animation: fxbsUnlockMsg 2.45s cubic-bezier(.2, .8, .3, 1) .12s both; }
+.fxbs-unlock-msg span {
+  display: block;
+  color: #e9e2ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .34em;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, .6);
+}
+.fxbs-unlock-msg strong {
+  display: block;
+  margin-top: 9px;
+  color: #fff;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  font-size: clamp(30px, 5.4vw, 62px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -.04em;
+  text-shadow: 0 10px 44px rgba(124, 92, 255, .82), 0 2px 20px rgba(0, 0, 0, .7);
+}
+
 /* ---------- Keyframes ---------- */
 @keyframes fxbsWindowIn {
   0% { opacity: 0; transform: translateY(28px) scale(.972); }
@@ -775,6 +877,49 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
   70% { opacity: .6; }
   100% { transform: translate(var(--bx, 3px), -30px) scale(1); opacity: 0; }
 }
+@keyframes fxbsOverlayOut {
+  0% { opacity: 1; }
+  58% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes fxbsBgOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes fxbsStageOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes fxbsUnderOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes fxbsWindowOut {
+  0% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  45% { opacity: .9; transform: translateY(-6px) scale(1.035); filter: blur(0); }
+  100% { opacity: 0; transform: translateY(-46px) scale(1.1); filter: blur(9px); }
+}
+@keyframes fxbsFlash {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes fxbsBurstRing {
+  0% { opacity: 0; transform: scale(.2); }
+  14% { opacity: .95; }
+  100% { opacity: 0; transform: scale(7.5); }
+}
+@keyframes fxbsBurstBit {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4) rotate(0deg); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x, 0px), var(--y, 0px)) scale(1) rotate(var(--r, 360deg)); }
+}
+@keyframes fxbsUnlockMsg {
+  0% { opacity: 0; transform: translateY(18px) scale(.92); }
+  18% { opacity: 1; transform: translateY(0) scale(1); }
+  72% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-14px) scale(1.04); }
+}
 
 /* ---------- Tablet and phone ---------- */
 @media (max-width: 900px) {
@@ -841,6 +986,8 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
   #fxBackShortly .fxbs-clock::after { display: none; }
   #fxBackShortly .fxbs-update i::after { display: none; }
   #fxBackShortly .fxbs-bubble { opacity: .7; }
+  #fxBackShortly.fxbs-unlocking { animation: none !important; }
+  #fxBackShortly.fxbs-unlocking .fxbs-unlock { display: none; }
   .fxbs-owner-btn, .fxbs-owner-show { transition: none !important; }
 }
 `;
@@ -996,6 +1143,33 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
     return out.join("");
   }
 
+  function buildUnlockMarkup() {
+    var rnd = seeded(20270103);
+    var colors = ["#ffd166", "#f472b6", "#22d3ee", "#a78bfa", "#ffffff", "#ff9d6c"];
+    var bits = "";
+    for (var i = 0; i < 28; i++) {
+      var angle = (Math.PI * 2 * i) / 28 + (rnd() - 0.5) * 0.35;
+      var dist = 130 + rnd() * 230;
+      var x = Math.cos(angle) * dist;
+      var y = Math.sin(angle) * dist * 0.72 + 34 + rnd() * 70;
+      var w = 5 + rnd() * 5;
+      var h = 9 + rnd() * 9;
+      var dur = 1.35 + rnd() * 0.85;
+      var d = 0.08 + rnd() * 0.45;
+      var r = (rnd() * 720 - 360).toFixed(0);
+      bits += '<i class="fxbs-burst-bit" style="--c:' + colors[i % colors.length]
+        + ';--x:' + x.toFixed(0) + 'px;--y:' + y.toFixed(0) + 'px;--r:' + r + 'deg;--d:' + d.toFixed(2)
+        + 's;--dur:' + dur.toFixed(2) + 's;width:' + w.toFixed(1) + 'px;height:' + h.toFixed(1) + 'px"></i>';
+    }
+    return '<div class="fxbs-unlock" aria-hidden="true">'
+      + '<span class="fxbs-flash"></span>'
+      + '<span class="fxbs-ring-burst fxbs-ring-burst--1"></span>'
+      + '<span class="fxbs-ring-burst fxbs-ring-burst--2"></span>'
+      + bits
+      + '<div class="fxbs-unlock-msg"><span>FYNX ESPORTS</span><strong>Welcome to the new look</strong></div>'
+      + '</div>';
+  }
+
   function buildHtml() {
     return ''
       + '<div class="fxbs-bg" aria-hidden="true">'
@@ -1018,18 +1192,19 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
       +       '<div class="fxbs-copy">'
       +         '<div class="fxbs-ny">' + sparkleIcon() + '<span>Happy New Year</span><b>2027</b></div>'
       +         '<h1 class="fxbs-title" id="fxbsTitle">Back <span>shortly</span></h1>'
-      +         '<p class="fxbs-lead">We are giving FYNX a fresh new look for the new year. The site is offline for a short update and will return as soon as it is ready.</p>'
+      +         '<p class="fxbs-lead">We are giving FYNX a fresh new look for the new year. The countdown is on. The site opens at 18:30 UTC+1.</p>'
       +         '<div class="fxbs-clock">'
       +           '<span class="fxbs-clock-ico" aria-hidden="true">' + clockIcon() + '</span>'
       +           '<div class="fxbs-clock-main">'
-      +             '<div class="fxbs-clock-top"><span class="fxbs-clock-label">Local time</span><span class="fxbs-zone" id="fxbsZone"></span></div>'
-      +             '<time class="fxbs-time" id="fxbsTime">--:--:--</time>'
-      +             '<div class="fxbs-date" id="fxbsDate"></div>'
+      +             '<div class="fxbs-clock-top"><span class="fxbs-clock-label">Unlocks in</span><span class="fxbs-zone">18:30 UTC+1</span></div>'
+      +             '<time class="fxbs-time" id="fxbsCountdown">--:--:--</time>'
+      +             '<div class="fxbs-date">1 January 2027 · 18:30 UTC+1</div>'
+      +             '<div class="fxbs-progress" aria-hidden="true"><i id="fxbsProgress"></i></div>'
       +           '</div>'
       +         '</div>'
       +         '<div class="fxbs-chips" aria-hidden="true">'
       +           '<span class="fxbs-chip">' + chipPopperIcon() + 'New year, new look</span>'
-      +           '<span class="fxbs-chip">' + chipGlassIcon() + 'Cheers to 2027</span>'
+      +           '<span class="fxbs-chip">' + chipGlassIcon() + 'Opens at 18:30 UTC+1</span>'
       +         '</div>'
       +       '</div>'
       +       '<div class="fxbs-art" aria-hidden="true">'
@@ -1050,8 +1225,9 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
       +       '<span class="fxbs-foot-note">' + sparkleIcon() + '<span>Happy New Year from FYNX Esports</span></span>'
       +     '</div>'
       +   '</section>'
-      +   '<p class="fxbs-under"><span class="fxbs-under-dot" aria-hidden="true"></span>The site will open again when the update is complete.</p>'
-      + '</div>';
+      +   '<p class="fxbs-under"><span class="fxbs-under-dot" aria-hidden="true"></span>The site opens automatically when the countdown ends.</p>'
+      + '</div>'
+      + buildUnlockMarkup();
   }
 
   /* ---------- Owner preview (VelJustPlay only) ---------- */
@@ -1105,31 +1281,33 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
     if (!isOwnerAccount(user)) return;
     ownerVerified = true;
     writeStore(OWNER_KEY, OWNER_NAME);
+    if (Date.now() >= UNLOCK_AT) return;
     if (document.getElementById(ROOT_ID)) addOwnerButton();
-    else if (Date.now() >= START_AT && !document.getElementById("fxbsShowLock")) addShowLockButton();
+    else if (lockHiddenForOwner() && !document.getElementById("fxbsShowLock")) addShowLockButton();
   }
 
   function lockHiddenForOwner() {
-    return hasOwnerAccess() && readStore(HIDDEN_KEY) === OWNER_NAME;
+    return hasOwnerAccess() && Date.now() < UNLOCK_AT && readStore(HIDDEN_KEY) === OWNER_NAME;
   }
 
   function addOwnerButton() {
-    if (!hasOwnerAccess()) return;
+    if (!hasOwnerAccess() || Date.now() >= UNLOCK_AT) return;
     var root = document.getElementById(ROOT_ID);
     if (!root || root.querySelector(".fxbs-owner-btn")) return;
     var foot = root.querySelector(".fxbs-foot");
     if (!foot) return;
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.id = "fxbsHideLock";
+    btn.id = "fxbsPreviewUnlock";
     btn.className = "fxbs-owner-btn";
-    btn.innerHTML = eyeOffIcon() + '<span>Hide lock</span>';
-    btn.addEventListener("click", hideForOwner);
+    btn.title = "Preview the unlock animation";
+    btn.innerHTML = sparkleIcon() + '<span>Preview unlock</span>';
+    btn.addEventListener("click", previewUnlockForOwner);
     foot.appendChild(btn);
   }
 
   function addShowLockButton() {
-    if (!hasOwnerAccess()) return;
+    if (!hasOwnerAccess() || Date.now() >= UNLOCK_AT) return;
     injectStyle();
     if (!document.body) {
       document.addEventListener("DOMContentLoaded", function () { addShowLockButton(); }, { once: true });
@@ -1149,85 +1327,106 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
     document.body.appendChild(btn);
   }
 
-  function hideForOwner() {
-    if (!hasOwnerAccess()) return;
-    writeStore(HIDDEN_KEY, OWNER_NAME);
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (err) { return false; }
+  }
+
+  function finishUnlockCleanup(final) {
+    shown = false;
+    unlocking = false;
     var root = document.getElementById(ROOT_ID);
     if (root) root.remove();
     var robots = document.getElementById("fxbsRobots");
     if (robots) robots.remove();
+    var showBtn = document.getElementById("fxbsShowLock");
+    if (showBtn) showBtn.remove();
     document.documentElement.removeAttribute("data-fx-bs");
-    document.documentElement.setAttribute("data-fx-owner", "preview");
+    document.documentElement.removeAttribute("data-fx-owner");
     unsealBody();
     if (baseTitle !== null) document.title = baseTitle;
-    shown = false;
-    if (clockTimer) {
-      window.clearTimeout(clockTimer);
-      clockTimer = null;
+    if (timer) { window.clearTimeout(timer); timer = null; }
+    if (clockTimer) { window.clearTimeout(clockTimer); clockTimer = null; }
+    if (unlockTimer) { window.clearTimeout(unlockTimer); unlockTimer = null; }
+    if (final) {
+      unlockDone = true;
+      if (hasOwnerAccess()) writeStore(HIDDEN_KEY, null);
     }
-    addShowLockButton();
+  }
+
+  function startUnlock(byOwner) {
+    if (unlocking || unlockDone) return;
+    var root = document.getElementById(ROOT_ID);
+    if (!root) { finishUnlockCleanup(true); return; }
+    unlocking = true;
+    if (timer) { window.clearTimeout(timer); timer = null; }
+    if (clockTimer) { window.clearTimeout(clockTimer); clockTimer = null; }
+    if (byOwner && Date.now() < UNLOCK_AT) writeStore(HIDDEN_KEY, OWNER_NAME);
+    unsealBody();
+    document.documentElement.setAttribute("data-fx-bs", "unlocking");
+    root.classList.add("fxbs-unlocking");
+    root.setAttribute("aria-label", "FYNX Esports is opening");
+    try { root.focus({ preventScroll: true }); } catch (err) {}
+    var delay = prefersReducedMotion() ? 320 : 2950;
+    unlockTimer = window.setTimeout(function () {
+      unlockTimer = null;
+      if (byOwner && Date.now() < UNLOCK_AT) {
+        finishUnlockCleanup(false);
+        writeStore(HIDDEN_KEY, OWNER_NAME);
+        addShowLockButton();
+        arm();
+      } else {
+        finishUnlockCleanup(true);
+      }
+    }, delay);
+  }
+
+  function previewUnlockForOwner() {
+    if (!hasOwnerAccess() || Date.now() >= UNLOCK_AT) return;
+    writeStore(HIDDEN_KEY, OWNER_NAME);
+    startUnlock(true);
   }
 
   function showForOwner() {
-    if (!hasOwnerAccess()) return;
+    if (!hasOwnerAccess() || Date.now() >= UNLOCK_AT) return;
     writeStore(HIDDEN_KEY, null);
     var btn = document.getElementById("fxbsShowLock");
     if (btn) btn.remove();
     show();
+    arm();
   }
 
-  /* ---------- Clock ---------- */
-  var dateFmt = null;
-  try {
-    dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  } catch (err) {}
-
-  function zoneLabel(d) {
-    var off = -d.getTimezoneOffset();
-    var sign = off >= 0 ? "+" : "-";
-    var abs = Math.abs(off);
-    var utc = "UTC" + sign + pad2(Math.floor(abs / 60)) + ":" + pad2(abs % 60);
-    var shortName = "";
-    try {
-      var parts = new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(d);
-      for (var i = 0; i < parts.length; i++) {
-        if (parts[i].type === "timeZoneName") shortName = parts[i].value;
-      }
-    } catch (err) {}
-    if (!shortName) return utc;
-    if (shortName === "UTC" && utc === "UTC+00:00") return "UTC";
-    if (shortName === utc) return utc;
-    return utc + " | " + shortName;
+  /* ---------- Countdown ---------- */
+  function renderCountdown() {
+    var timeEl = document.getElementById("fxbsCountdown");
+    if (!timeEl) return;
+    var now = Date.now();
+    var left = Math.max(0, UNLOCK_AT - now);
+    var total = Math.ceil(left / 1000);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    timeEl.textContent = pad2(h) + ":" + pad2(m) + ":" + pad2(s);
+    try { timeEl.setAttribute("datetime", "PT" + h + "H" + m + "M" + s + "S"); } catch (err) {}
+    var bar = document.getElementById("fxbsProgress");
+    if (bar) {
+      var span = UNLOCK_AT - START_AT;
+      var pct = span > 0 ? ((now - START_AT) / span) * 100 : 100;
+      pct = Math.max(0, Math.min(100, pct));
+      bar.style.width = pct.toFixed(2) + "%";
+    }
   }
 
-  function renderClock() {
-    var timeEl = document.getElementById("fxbsTime");
-    var dateEl = document.getElementById("fxbsDate");
-    var zoneEl = document.getElementById("fxbsZone");
-    if (!timeEl || !dateEl || !zoneEl) return;
-    var now = new Date();
-    timeEl.textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());
-    try { timeEl.setAttribute("datetime", now.toISOString()); } catch (err) {}
-    var dateText = "";
-    try { dateText = dateFmt ? dateFmt.format(now) : now.toDateString(); } catch (err) { dateText = now.toDateString(); }
-    dateEl.textContent = dateText;
-    zoneEl.textContent = zoneLabel(now);
+  function countdownTick() {
+    if (unlockDone || unlocking) return;
+    renderCountdown();
+    if (Date.now() >= UNLOCK_AT) { tick(); return; }
+    clockTimer = window.setTimeout(countdownTick, 1000 - (Date.now() % 1000) + 8);
   }
 
-  function tickClock() {
-    renderClock();
-    var wait = 1000 - (Date.now() % 1000) + 8;
-    clockTimer = window.setTimeout(tickClock, wait);
-  }
-
-  function startClock() {
-    renderClock();
+  function startCountdown() {
+    renderCountdown();
     if (clockTimer) window.clearTimeout(clockTimer);
-    clockTimer = window.setTimeout(tickClock, 1000 - (Date.now() % 1000) + 8);
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) renderClock();
-    });
-    window.addEventListener("focus", renderClock);
+    clockTimer = window.setTimeout(countdownTick, 1000 - (Date.now() % 1000) + 8);
   }
 
   /* ---------- Show and seal the page ---------- */
@@ -1256,7 +1455,7 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
   }
 
   function show() {
-    if (shown || document.getElementById(ROOT_ID)) return;
+    if (shown || unlockDone || document.getElementById(ROOT_ID)) return;
     shown = true;
     if (timer) {
       window.clearTimeout(timer);
@@ -1322,32 +1521,43 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
       }, true);
     }
 
-    startClock();
+    startCountdown();
     addOwnerButton();
     try { root.focus({ preventScroll: true }); } catch (err) { try { root.focus(); } catch (e) {} }
   }
 
-  /* ---------- Wait for the start time ---------- */
+  /* ---------- Start, countdown end and unlock ---------- */
   function tick() {
-    if (shown) return;
-    if (Date.now() >= START_AT) {
-      if (lockHiddenForOwner()) {
-        addShowLockButton();
-        return;
-      }
-      show();
+    if (unlockDone || unlocking) return;
+    var now = Date.now();
+    if (now >= UNLOCK_AT) {
+      if (timer) { window.clearTimeout(timer); timer = null; }
+      if (clockTimer) { window.clearTimeout(clockTimer); clockTimer = null; }
+      if (document.getElementById(ROOT_ID)) startUnlock(false);
+      else finishUnlockCleanup(true);
       return;
     }
+    if (now < START_AT) {
+      arm();
+      return;
+    }
+    if (lockHiddenForOwner()) {
+      addShowLockButton();
+      arm();
+      return;
+    }
+    if (!shown) show();
+    renderCountdown();
     arm();
   }
 
   function arm() {
     if (timer) window.clearTimeout(timer);
-    var left = START_AT - Date.now();
-    if (left <= 0) {
-      tick();
-      return;
-    }
+    if (unlockDone || unlocking) { timer = null; return; }
+    var now = Date.now();
+    if (now >= UNLOCK_AT) { timer = null; return; }
+    var next = now < START_AT ? START_AT : UNLOCK_AT;
+    var left = next - now;
     var wait = left > 60000 ? 60000 : left + 5;
     timer = window.setTimeout(tick, wait);
   }
@@ -1357,7 +1567,6 @@ html[data-fx-owner="preview"] body { padding-bottom: calc(64px + env(safe-area-i
   window.fynxBackShortly.isOwner = hasOwnerAccess;
 
   grantOwnerFromUrl();
-  if (Date.now() >= START_AT && lockHiddenForOwner()) addShowLockButton();
 
   document.addEventListener("DOMContentLoaded", tick);
   document.addEventListener("visibilitychange", function () {
