@@ -1485,14 +1485,26 @@ async function startNewSeason() {
     });
 
     // 2. Reset the worth and unspent coins of every member who has them. Streaks stay.
-    //    Batches of 400 writes.
+    //    One small update per member (no big batch): this works on slow phones and
+    //    stays inside the Firestore rule limits. Only worth and spent change.
+    //    If older rules do not allow the spent reset, worth still goes back to 0.
     const reset = users.filter((u) => normalizeWorth(u.worth) > 0 || normalizeSpent(u.spent) > 0);
-    for (let i = 0; i < reset.length; i += 400) {
-      const batch = writeBatch(db);
-      reset.slice(i, i + 400).forEach((u) => {
-        batch.update(doc(db, "users", u.id), { worth: 0, spent: 0 });
-      });
-      await batch.commit();
+    for (const u of reset) {
+      const ref = doc(db, "users", u.id);
+      const hadWorth = normalizeWorth(u.worth) > 0;
+      const hadSpent = normalizeSpent(u.spent) > 0;
+      if (!hadWorth && !hadSpent) continue;
+      try {
+        await updateDoc(ref, hadSpent ? { worth: 0, spent: 0 } : { worth: 0 });
+      } catch (err) {
+        if (!hadWorth) {
+          console.error("Season reset skipped spent for", u.id, err);
+          continue;
+        }
+        // Worth alone is allowed by every rules version. Try it before giving up.
+        await updateDoc(ref, { worth: 0 });
+        console.error("Season reset skipped spent for", u.id, err);
+      }
     }
 
     // 3. Open the next season. The live listener updates the badge.
