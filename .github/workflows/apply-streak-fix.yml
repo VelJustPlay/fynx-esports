@@ -13,6 +13,7 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
+          sed -i 's/==$//' .site-patch/r-00.b64
           cat .site-patch/r-00.b64 .site-patch/r-01.b64 > /tmp/s.b64
           base64 -d /tmp/s.b64 > /tmp/s.xz
           echo "1b62941a7597b62e5d550d278cd1e9a61a0db822d6810a714eb4a03022af6157  /tmp/s.xz" | sha256sum -c
