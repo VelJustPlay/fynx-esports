@@ -3449,6 +3449,11 @@ function hasUnreadClubAnn(clubId) {
   return clubAnnLatest(clubId) > (clubAnnSeen[clubId] || 0);
 }
 
+// Same condition as the announcements read rule: club members and the club owner of this club.
+function canReadClubAnnouncements(clubId) {
+  return !!clubMembership[clubId] || isClubOwnerClub(clubById(clubId));
+}
+
 function updateClubNavDot() {
   const dot = $("clubsNavDot");
   if (!dot || !currentUser) return;
@@ -3611,9 +3616,9 @@ async function loadClubs() {
         clubMyApplications[c.id] = false;
       }
     }
-    // Announcements of the clubs this member is in, for the red dot.
+    // Announcements of the clubs this member is in (or owns), for the red dot.
     for (const c of clubsData) {
-      if (!clubMembership[c.id]) continue;
+      if (!canReadClubAnnouncements(c.id)) continue;
       try {
         const aSnap = await getDocs(collection(db, "clubs", c.id, "announcements"));
         clubAnnouncements[c.id] = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -3647,7 +3652,7 @@ async function loadClubData(clubId) {
     getDocs(collection(db, "clubs", clubId, "leagues")),
     getDocs(collection(db, "clubs", clubId, "results")),
     canManageClub(clubById(clubId)) ? getDocs(collection(db, "clubs", clubId, "applications")) : Promise.resolve({ docs: [] }),
-    (clubMembership[clubId] || isClubOwnerClub(clubById(clubId))) ? getDocs(collection(db, "clubs", clubId, "announcements")) : Promise.resolve({ docs: [] })
+    canReadClubAnnouncements(clubId) ? getDocs(collection(db, "clubs", clubId, "announcements")) : Promise.resolve({ docs: [] })
   ]);
   clubMembers[clubId] = snaps[0].docs.map((d) => ({ id: d.id, ...d.data() }));
   clubLeagues[clubId] = snaps[1].docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -4143,7 +4148,7 @@ function renderClubPage(root, clubId, manage, visitor) {
   // A member who opens the club page has seen the announcements: clear the red dot.
   if (!visitor) markClubAnnSeen(clubId);
 
-  // Club announcements from the club owner, global Owner or Admin.
+  // Club announcements from the club owner of this club.
   const anns = clubAnnList(clubId);
   if (anns.length) {
     const annPanel = el("section", "panel club-panel");
@@ -4893,8 +4898,12 @@ function renderClubManagePanels(root, clubId) {
   }
   root.appendChild(resPanel);
 
-  // Announcements: only the club owner of this club posts them. Members see a red dot until they open the club page.
-  if (isClubOwnerClub(club)) {
+  // Announcements: only the club owner of this club posts them.
+  if (isClubOwnerClub(club)) renderClubAnnouncementsManager(root, clubId);
+}
+
+/* ----- Club announcements: only the club owner of this club posts them ----- */
+function renderClubAnnouncementsManager(root, clubId) {
   const annPanel = el("section", "panel club-panel");
   const anhead = el("div", "club-panel-head");
   anhead.appendChild(el("h3", "club-panel-title", "Announcements"));
@@ -4940,6 +4949,8 @@ function renderClubManagePanels(root, clubId) {
       });
       toast("Announcement posted.");
       await loadClubData(clubId);
+      // The club owner is often also a member: do not show them a red dot for their own news.
+      if (clubMembership[clubId]) markClubAnnSeen(clubId);
       renderClubs();
     } catch (err) {
       console.error(err);
@@ -4958,6 +4969,7 @@ function renderClubManagePanels(root, clubId) {
         await deleteDoc(doc(db, "clubs", clubId, "announcements", a.id));
         toast("Announcement deleted.");
         await loadClubData(clubId);
+        if (clubMembership[clubId]) markClubAnnSeen(clubId);
         renderClubs();
       } catch (err) {
         console.error(err);
@@ -4967,10 +4979,10 @@ function renderClubManagePanels(root, clubId) {
     }));
   }
   root.appendChild(annPanel);
-  }
 }
 
 /* ----- Club builder: the club owner edits the club page ----- */
+
 function builderFromClub(club) {
   return {
     name: club.name || "",
